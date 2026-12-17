@@ -1,0 +1,16 @@
+{
+  "summary": "A one-minute tour of Susu shows the landing page, savings circles, a contribution flow, member profile, and circle setup.",
+  "groups": [
+    {
+      "title": "Susu product tour",
+      "checks": [
+        {
+          "label": "The walkthrough presents Susu's circles, contribution details, member profile, and circle creation flow.",
+          "status": "passed",
+          "startSeconds": 0,
+          "endSeconds": 60
+        }
+      ]
+    }
+  ]
+}

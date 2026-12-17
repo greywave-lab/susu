@@ -1,0 +1,14 @@
+{
+  "title": "Susu Demo Voiceover",
+  "status": "script_only",
+  "language": "en-US",
+  "targetVideo": "susu-demo-60s.mp4",
+  "voiceDirection": "Warm, clear, conversational product-demo narration",
+  "suggestedTts": {
+    "model": "openai/tts-1-hd",
+    "voice": "nova",
+    "outputFormat": "mp3"
+  },
+  "narration": "A tradition of saving together, reimagined for a world without borders. Susu brings your circle into one clear place. Create a group, invite the people you trust, and keep your shared goal in view. See your active circles, contribution amounts, the growing pot, and the next payout at a glance. Open a circle to follow the rotation, see who receives next, and track progress across the group. When your contribution is due, review the amount and confirm it in your wallet. Recent activity makes every contribution and payout easy to follow. Rooted in community, Susu brings people together one cycle at a time. Save together. Grow together.",
+  "note": "Audio was not generated; this file contains the narration script and suggested voice settings."
+}
