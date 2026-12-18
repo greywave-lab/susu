@@ -27,7 +27,7 @@ A route handler can return a web `Response`, a `ReadableStream` or an async gene
 
 Nest's packages are ESM only, and this project is ESM too: relative imports end in `.js`, `__dirname` doesn't exist (use `import.meta.dirname`), and tests run on Vitest, so mocks are `vi.fn()`, not `jest.fn()`.
 
-In this project, `src/main.ts` creates the app and listens on `PORT` (3000 by default), `src/app.module.ts` is the root module that imports `SupabaseModule`, `IndexerModule` and `GroupsModule`. Unit tests sit beside the code as `*.spec.ts` and the e2e test is in `test/`; Vitest runs them (`npm test`, `npm run test:e2e`).
+In this project, `src/main.ts` creates the app (through `configureApp` in `src/app.setup.ts`, which the e2e tests share) and listens on `PORT`. `src/app.module.ts` imports `AppConfigModule`, `PersistenceModule`, `GroupsModule` and `MembersModule`. Unit tests sit beside the code as `*.spec.ts`; e2e tests (`*.e2e-spec.ts`) and Prisma integration tests (`*.int-spec.ts`, need a database, not run in CI) are in `test/`.
 
 When a task says how to test, follow it. When it says nothing, cover the behaviour you change with focused tests rather than adding broad e2e suites.
 
@@ -35,7 +35,10 @@ Note: `@nestjs/observe` (telemetry) was removed from this project — it isn't p
 
 ## Susu-specific layout
 
-- `src/supabase/supabase.module.ts` — global module providing a `SupabaseClient` (service-role key) under the `SUPABASE_CLIENT` injection token. Only the indexer writes through it; `GroupsService` only reads.
-- `src/indexer/indexer.service.ts` — polls Soroban RPC `getEvents` on a `@Cron` schedule (every 10s) for the contract's events (written for the old single contract, which has been removed. The factory and group events it must index next are listed in `contracts/susu-factory/README.md` and `contracts/susu-group/README.md`) and upserts them into Supabase. Resumes from `indexer_state.last_ledger`.
-- `src/groups/` — read-only REST endpoints: `GET /groups`, `GET /groups/:id`, `GET /groups/:id/activity`, `GET /members/:address`.
-- `supabase/migrations/0001_init.sql` — schema (`groups`, `members`, `cycles`, `contributions`, `activity_feed`, `indexer_state`). Apply it via the Supabase SQL editor or `supabase db push`.
+- **Database:** Prisma 7 owns the schema (`prisma/schema.prisma`). Change tables only through migrations (`npm run prisma:migrate -- --name ...`), never by hand. The CLI config is `prisma7.config.ts` and uses `DIRECT_URL`; the app connects with `DATABASE_URL` through `PrismaService` and the `@prisma/adapter-pg` driver adapter. The generated client lives in `src/generated/prisma` (gitignored, regenerated on `npm install`). Import it as `../generated/prisma/client.js`.
+- **Layering (keep it):** controllers → services → repository interfaces (`src/repositories`, abstract classes used as DI tokens) ← Prisma implementations (`src/persistence/prisma`). Only `src/persistence` and `src/prisma` may import Prisma. Services depend on the abstract repositories, and tests bind the in-memory fakes in `test/support/in-memory.repositories.ts`.
+- **Domain types** (`src/domain`) are plain interfaces. Token amounts are decimal strings (contracts use i128); `src/persistence/prisma/mappers.ts` converts rows.
+- **Config:** `src/config/env.schema.ts` (zod) is the single list of environment variables; add new ones there and to `.env.example`.
+- **Validation:** route params and queries declare zod schemas (`@Param('address', { schema })`), checked by the global `StandardSchemaValidationPipe`. Stellar address schemas are in `src/common/validation`.
+- **Routes:** `GET /groups`, `GET /groups/:address`, `GET /groups/:address/activity`, `GET /members/:address`, all read-only.
+- **No indexer yet:** the old indexer targeted the removed single contract and was deleted. `feat/backend-indexer-factory` rebuilds it against the factory and group events listed in `contracts/susu-factory/README.md` and `contracts/susu-group/README.md`, writing through the repositories (`ChainEventRepository.record` is idempotent; `IndexerCursorRepository` stores progress).
