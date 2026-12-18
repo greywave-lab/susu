@@ -2631,3 +2631,86 @@ main {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Mobile bottom navigation. Hidden on wide screens, where the top nav is used. */
+.bottom-nav {
+  position: fixed;
+  z-index: 15;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: none;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: rgba(255, 254, 250, 0.96);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 -8px 24px rgba(35, 45, 68, 0.06);
+}
+.bottom-nav ul {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: end;
+  list-style: none;
+}
+.bottom-nav-item {
+  min-height: 48px;
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  color: #8a8c90;
+  font-size: 10px;
+  font-weight: 500;
+  -webkit-tap-highlight-color: transparent;
+}
+.bottom-nav-icon {
+  display: grid;
+  place-items: center;
+}
+.bottom-nav-item.active {
+  color: var(--indigo);
+  font-weight: 600;
+}
+.bottom-nav-item:focus-visible {
+  outline: 2px solid var(--terra);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.bottom-nav-create .bottom-nav-icon {
+  width: 46px;
+  height: 46px;
+  margin-top: -22px;
+  border-radius: 16px 16px 16px 5px;
+  background: var(--terra);
+  color: white;
+  box-shadow: 0 8px 18px rgba(187, 104, 79, 0.35);
+}
+.bottom-nav-create.active .bottom-nav-icon {
+  background: var(--indigo);
+  box-shadow: 0 8px 18px rgba(41, 57, 87, 0.35);
+}
+
+@media (max-width: 760px) {
+  .desktop-nav {
+    display: none;
+  }
+  .bottom-nav {
+    display: block;
+  }
+  /* Keep page content and the footer clear of the fixed bar. */
+  .app-frame {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
+
+.activity-empty {
+  padding: 18px 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-align: center;
+}
