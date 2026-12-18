@@ -1,0 +1,12 @@
+# Prettier reads ignore files from the directory it runs in, so the webapp
+# keeps its own list. Formatting rules come from the root .prettierrc.
+node_modules
+.next
+out
+coverage
+playwright-report
+test-results
+blob-report
+pnpm-lock.yaml
+next-env.d.ts
+public
