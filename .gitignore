@@ -32,3 +32,7 @@ Thumbs.db
 
 # Misc
 *.log
+
+# Claude Code local files (agent worktrees, personal settings)
+.claude/worktrees/
+.claude/settings.local.json
