@@ -1,78 +1,127 @@
-import { Test, TestingModule } from '@nestjs/testing';
-import { Global, INestApplication, Module } from '@nestjs/common';
+import { Global, type INestApplication, Module } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { App } from 'supertest/types.js';
+import type { App } from 'supertest/types.js';
+import { configureApp } from '../src/app.setup.js';
 import { GroupsModule } from '../src/groups/groups.module.js';
-import { SUPABASE_CLIENT } from '../src/supabase/supabase.module.js';
+import { MembersModule } from '../src/members/members.module.js';
+import { aChainEvent, aCircle, accountAddress, aMember } from './support/builders.js';
+import { inMemoryRepositories } from './support/in-memory.repositories.js';
 
-// Exercises the read API end-to-end against a mocked Supabase client.
-// IndexerModule needs real SOROBAN_RPC_URL/CONTRACT_ID env vars (it fails
-// fast via ConfigService.getOrThrow if they're missing), so it — and the
-// real SupabaseModule — are deliberately left out of this test's module;
-// GroupsModule is wired directly against a stub SUPABASE_CLIENT instead.
-describe('GroupsController (e2e)', () => {
+// The HTTP API end to end, with the repositories bound to in-memory fakes
+// instead of Prisma, so no database is needed.
+describe('HTTP API (e2e)', () => {
   let app: INestApplication<App>;
+  let repos: ReturnType<typeof inMemoryRepositories>;
 
   beforeEach(async () => {
-    const group = { contract_group_id: 1, status: 'active' };
-
-    const supabaseStub = {
-      from(table: string) {
-        let requestedId: number | undefined;
-        const builder: Record<string, (...args: unknown[]) => unknown> = {};
-        const chain = (...args: unknown[]) => {
-          if (args[0] === 'contract_group_id') requestedId = args[1] as number;
-          return builder;
-        };
-        builder.select = chain;
-        builder.eq = chain;
-        builder.order = chain;
-        builder.limit = chain;
-        builder.maybeSingle = () => {
-          const match = table === 'groups' && requestedId === group.contract_group_id;
-          return Promise.resolve({ data: match ? group : null, error: null });
-        };
-        builder.then = (resolve: (value: unknown) => unknown) => {
-          if (table === 'members' || table === 'cycles' || table === 'activity_feed') {
-            return resolve({ data: [], error: null });
-          }
-          return resolve({ data: [group], error: null });
-        };
-        return builder;
-      },
-    };
+    repos = inMemoryRepositories();
 
     @Global()
-    @Module({
-      providers: [{ provide: SUPABASE_CLIENT, useValue: supabaseStub }],
-      exports: [SUPABASE_CLIENT],
-    })
-    class StubSupabaseModule {}
+    @Module({ providers: repos.providers, exports: repos.providers.map((p) => p.provide) })
+    class InMemoryPersistenceModule {}
 
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [StubSupabaseModule, GroupsModule],
+    const moduleRef = await Test.createTestingModule({
+      imports: [InMemoryPersistenceModule, GroupsModule, MembersModule],
     }).compile();
 
-    app = moduleFixture.createNestApplication();
+    app = configureApp(moduleRef.createNestApplication()) as INestApplication<App>;
     await app.init();
-  });
-
-  it('GET /groups/:id returns the group with members and cycles', () => {
-    return request(app.getHttpServer())
-      .get('/groups/1')
-      .expect(200)
-      .expect(({ body }) => {
-        expect(body.contract_group_id).toBe(1);
-        expect(body.members).toEqual([]);
-        expect(body.cycles).toEqual([]);
-      });
-  });
-
-  it('GET /groups/:id 404s for an unknown group', () => {
-    return request(app.getHttpServer()).get('/groups/999').expect(404);
   });
 
   afterEach(async () => {
     await app.close();
+  });
+
+  describe('GET /groups', () => {
+    it('lists circles newest first, with amounts as strings', async () => {
+      const older = aCircle({ createdAt: new Date('2026-12-01T00:00:00Z') });
+      const newer = aCircle({ createdAt: new Date('2026-12-15T00:00:00Z') });
+      await repos.circles.upsert(older);
+      await repos.circles.upsert(newer);
+
+      const { body } = await request(app.getHttpServer()).get('/groups').expect(200);
+
+      expect(body.map((c: { address: string }) => c.address)).toEqual([
+        newer.address,
+        older.address,
+      ]);
+      expect(body[0].contributionAmount).toBe('1000000000');
+    });
+
+    it('applies limit and offset', async () => {
+      for (let i = 0; i < 3; i++) await repos.circles.upsert(aCircle());
+
+      const { body } = await request(app.getHttpServer())
+        .get('/groups?limit=2&offset=2')
+        .expect(200);
+
+      expect(body).toHaveLength(1);
+    });
+
+    it('rejects an invalid limit with 400', () => {
+      return request(app.getHttpServer()).get('/groups?limit=500').expect(400);
+    });
+  });
+
+  describe('GET /groups/:address', () => {
+    it('returns the circle with its members and cycles', async () => {
+      const circle = aCircle();
+      await repos.circles.upsert(circle);
+      await repos.members.upsert(aMember({ circleAddress: circle.address }));
+
+      const { body } = await request(app.getHttpServer())
+        .get(`/groups/${circle.address}`)
+        .expect(200);
+
+      expect(body.address).toBe(circle.address);
+      expect(body.members).toHaveLength(1);
+      expect(body.cycles).toEqual([]);
+    });
+
+    it('404s for an unknown circle', () => {
+      return request(app.getHttpServer()).get(`/groups/${aCircle().address}`).expect(404);
+    });
+
+    it('400s for something that is not a contract address', () => {
+      return request(app.getHttpServer()).get('/groups/123').expect(400);
+    });
+  });
+
+  describe('GET /groups/:address/activity', () => {
+    it("returns the circle's events, newest first", async () => {
+      const circle = aCircle();
+      await repos.circles.upsert(circle);
+      await repos.events.record(aChainEvent({ circleAddress: circle.address, ledger: 1 }));
+      await repos.events.record(aChainEvent({ circleAddress: circle.address, ledger: 2 }));
+
+      const { body } = await request(app.getHttpServer())
+        .get(`/groups/${circle.address}/activity?limit=1`)
+        .expect(200);
+
+      expect(body).toHaveLength(1);
+      expect(body[0].ledger).toBe(2);
+    });
+  });
+
+  describe('GET /members/:address', () => {
+    it("returns the wallet's circles, created circles and profile", async () => {
+      const wallet = accountAddress();
+      const circle = aCircle({ initiatorAddress: wallet });
+      await repos.circles.upsert(circle);
+      await repos.members.upsert(aMember({ circleAddress: circle.address, walletAddress: wallet }));
+
+      const { body } = await request(app.getHttpServer()).get(`/members/${wallet}`).expect(200);
+
+      expect(body.walletAddress).toBe(wallet);
+      expect(body.profile).toBeNull();
+      expect(body.circles).toHaveLength(1);
+      expect(body.circles[0].membership.walletAddress).toBe(wallet);
+      expect(body.createdCircles).toHaveLength(1);
+    });
+
+    it('400s for something that is not an account address', () => {
+      return request(app.getHttpServer()).get(`/members/${aCircle().address}`).expect(400);
+    });
   });
 });
