@@ -36,6 +36,6 @@ Note: `@nestjs/observe` (telemetry) was removed from this project — it isn't p
 ## Susu-specific layout
 
 - `src/supabase/supabase.module.ts` — global module providing a `SupabaseClient` (service-role key) under the `SUPABASE_CLIENT` injection token. Only the indexer writes through it; `GroupsService` only reads.
-- `src/indexer/indexer.service.ts` — polls Soroban RPC `getEvents` on a `@Cron` schedule (every 10s) for the contract's events (`group.created`, `group.joined`, `group.contrib`, `group.payout`, `group.penalty`, `group.left` — see `contracts/susu-contract/src/lib.rs`) and upserts them into Supabase. Resumes from `indexer_state.last_ledger`.
+- `src/indexer/indexer.service.ts` — polls Soroban RPC `getEvents` on a `@Cron` schedule (every 10s) for the contract's events (written for the old single contract, which has been removed. The factory and group events it must index next are listed in `contracts/susu-factory/README.md` and `contracts/susu-group/README.md`) and upserts them into Supabase. Resumes from `indexer_state.last_ledger`.
 - `src/groups/` — read-only REST endpoints: `GET /groups`, `GET /groups/:id`, `GET /groups/:id/activity`, `GET /members/:address`.
 - `supabase/migrations/0001_init.sql` — schema (`groups`, `members`, `cycles`, `contributions`, `activity_feed`, `indexer_state`). Apply it via the Supabase SQL editor or `supabase db push`.

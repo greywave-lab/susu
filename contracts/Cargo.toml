@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["susu-contract"]
+members = ["susu-types", "susu-group", "susu-factory"]
 
 [workspace.package]
 edition = "2021"
@@ -8,6 +8,7 @@ publish = false
 
 [workspace.dependencies]
 soroban-sdk = "23.0.0"
+susu-types = { path = "susu-types" }
 
 # Profiles must live in the workspace root; Cargo ignores them in member crates.
 [profile.release]

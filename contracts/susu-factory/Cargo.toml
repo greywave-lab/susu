@@ -1,0 +1,18 @@
+[package]
+name = "susu-factory"
+version = "0.1.0"
+description = "Deploys one susu-group contract per savings circle and keeps a registry of them"
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+susu-types = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+# Only for the generated SusuGroupClient, to inspect circles the factory deploys.
+susu-group = { path = "../susu-group" }

@@ -26,7 +26,7 @@ verifiable on-chain.
 
 | Path | What it is | Docs |
 |---|---|---|
-| [`contracts/`](contracts) | Soroban (Rust) contracts, as one Cargo workspace | [`contracts/susu-contract/README.md`](contracts/susu-contract/README.md) |
+| [`contracts/`](contracts) | Soroban (Rust) contracts: a factory and one group contract per circle | [`contracts/README.md`](contracts/README.md) |
 | [`backend/`](backend) | NestJS indexer and read API that mirrors on-chain state | [`backend/README.md`](backend/README.md) |
 | [`webapp/`](webapp) | Next.js frontend | [`webapp/README.md`](webapp/README.md) |
 | [`docs/`](docs) | Original project spec and the first demo video | [`docs/SUSU_PROJECT_SPEC.md`](docs/SUSU_PROJECT_SPEC.md) |
@@ -57,9 +57,10 @@ cd webapp && pnpm install && pnpm dev
 
 ## Current status
 
-- **Contract:** the first single-contract version is built and unit-tested (7
-  tests), but not deployed. It is being replaced by a factory contract that
-  deploys one group contract per savings circle.
+- **Contracts:** the factory and group contracts have their full interface,
+  errors, events, storage and access control in place, with passing tests. The
+  membership, rotation and `create_group` behaviour is specified as tests and is
+  being implemented next. Not deployed yet.
 - **Backend:** the indexer and read API compile and pass their tests against
   mocks, but haven't run against a live chain or database yet. Moving to Prisma
   migrations on Supabase Postgres, wallet sign-in, and Docker on Render.
@@ -96,3 +97,4 @@ protection, or PRs that don't touch an app will wait on a check that never runs.
 <!-- TODO: list all team members -->
 
 - **Sterlingrichiez**
+- **Oluwaseyi89**

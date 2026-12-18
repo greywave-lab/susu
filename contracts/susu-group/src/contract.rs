@@ -1,0 +1,106 @@
+use crate::{
+    errors::GroupError,
+    interface::SusuGroupInterface,
+    storage,
+    types::{CycleState, GroupState, GroupStatus, MemberState},
+};
+use soroban_sdk::{contract, contractimpl, panic_with_error, Address, Env, Vec};
+use susu_types::GroupConfig;
+
+/// Marks entry points whose behaviour is written test-first in
+/// `feat/group-contract-core`. Their tests exist and are `#[ignore]`d until then.
+macro_rules! pending {
+    ($($arg:expr),* $(,)?) => {{
+        $(let _ = &$arg;)*
+        unimplemented!("implemented in feat/group-contract-core")
+    }};
+}
+
+#[contract]
+pub struct SusuGroup;
+
+#[contractimpl]
+impl SusuGroup {
+    /// Runs once, when the factory deploys the circle.
+    ///
+    /// Validates `config` and stores the circle's starting state.
+    /// In `feat/group-contract-core` the initiator also joins as the first
+    /// member here, locking their stake in the same transaction.
+    pub fn __constructor(env: Env, factory: Address, initiator: Address, config: GroupConfig) {
+        if !config.is_valid() {
+            panic_with_error!(&env, GroupError::InvalidConfig);
+        }
+
+        storage::set_factory(&env, &factory);
+        storage::set_initiator(&env, &initiator);
+        storage::set_config(&env, &config);
+        storage::set_members(&env, &Vec::new(&env));
+        storage::set_state(
+            &env,
+            &GroupState {
+                status: GroupStatus::Forming,
+                current_cycle: 0,
+                member_count: 0,
+                started_at: 0,
+            },
+        );
+        storage::extend_instance(&env);
+    }
+}
+
+#[contractimpl]
+impl SusuGroupInterface for SusuGroup {
+    fn join(env: Env, member: Address) {
+        pending!(env, member)
+    }
+
+    fn leave(env: Env, member: Address) {
+        pending!(env, member)
+    }
+
+    fn start(env: Env) {
+        pending!(env)
+    }
+
+    fn contribute(env: Env, member: Address) {
+        pending!(env, member)
+    }
+
+    fn advance(env: Env) {
+        pending!(env)
+    }
+
+    fn config(env: Env) -> GroupConfig {
+        storage::config(&env)
+    }
+
+    fn state(env: Env) -> GroupState {
+        storage::state(&env)
+    }
+
+    fn factory(env: Env) -> Address {
+        storage::factory(&env)
+    }
+
+    fn initiator(env: Env) -> Address {
+        storage::initiator(&env)
+    }
+
+    fn members(env: Env) -> Vec<Address> {
+        storage::members(&env)
+    }
+
+    fn member(env: Env, member: Address) -> MemberState {
+        storage::member(&env, &member)
+            .unwrap_or_else(|| panic_with_error!(&env, GroupError::NotMember))
+    }
+
+    fn cycle(env: Env, number: u32) -> CycleState {
+        storage::cycle(&env, number)
+            .unwrap_or_else(|| panic_with_error!(&env, GroupError::CycleNotFound))
+    }
+
+    fn has_contributed(env: Env, cycle: u32, member: Address) -> bool {
+        storage::has_contributed(&env, cycle, &member)
+    }
+}
