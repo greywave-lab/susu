@@ -85,10 +85,10 @@ The branch that implements a feature removes its `#[ignore]` markers.
 
 Current state:
 
-- **Pass now:** config validation, error codes, event shapes, storage, access
-  control, constructors and read functions.
-- **Specified, not implemented:** group membership and rotation
-  (`feat/group-contract-core`), factory admin actions and `create_group`
+- **Implemented:** the whole `susu-group` contract (joining, leaving, starting,
+  contributions, settling cycles, slashing and completion), config validation,
+  and the factory's constructor, storage, access control and reads.
+- **Specified, not implemented:** factory admin actions and `create_group`
   (`feat/factory-contract`).
 
 ## Deploying
