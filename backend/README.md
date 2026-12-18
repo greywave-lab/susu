@@ -30,7 +30,7 @@ updates), never through this backend's REST endpoints for writes.
      Settings → API.
 
 2. **Deploy the Soroban contract to testnet** (see
-   `contracts/susu-contract/README.md`) and note the contract ID.
+   `contracts/README.md`) and note the factory contract ID.
 
 3. **Configure env vars**:
 
