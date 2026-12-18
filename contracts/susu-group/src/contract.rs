@@ -1,20 +1,11 @@
 use crate::{
     errors::GroupError,
     interface::SusuGroupInterface,
-    storage,
+    membership, rotation, storage,
     types::{CycleState, GroupState, GroupStatus, MemberState},
 };
 use soroban_sdk::{contract, contractimpl, panic_with_error, Address, Env, Vec};
 use susu_types::GroupConfig;
-
-/// Marks entry points whose behaviour is written test-first in
-/// `feat/group-contract-core`. Their tests exist and are `#[ignore]`d until then.
-macro_rules! pending {
-    ($($arg:expr),* $(,)?) => {{
-        $(let _ = &$arg;)*
-        unimplemented!("implemented in feat/group-contract-core")
-    }};
-}
 
 #[contract]
 pub struct SusuGroup;
@@ -23,13 +14,16 @@ pub struct SusuGroup;
 impl SusuGroup {
     /// Runs once, when the factory deploys the circle.
     ///
-    /// Validates `config` and stores the circle's starting state.
-    /// In `feat/group-contract-core` the initiator also joins as the first
-    /// member here, locking their stake in the same transaction.
+    /// The factory must authorize the deployment, so nobody can deploy a
+    /// circle that claims to come from a factory it doesn't. Validates
+    /// `config`, stores the circle, and enrolls the initiator as the first
+    /// member, locking their stake in the same transaction.
     pub fn __constructor(env: Env, factory: Address, initiator: Address, config: GroupConfig) {
         if !config.is_valid() {
             panic_with_error!(&env, GroupError::InvalidConfig);
         }
+        factory.require_auth();
+        initiator.require_auth();
 
         storage::set_factory(&env, &factory);
         storage::set_initiator(&env, &initiator);
@@ -44,6 +38,7 @@ impl SusuGroup {
                 started_at: 0,
             },
         );
+        membership::enroll(&env, &initiator);
         storage::extend_instance(&env);
     }
 }
@@ -51,23 +46,28 @@ impl SusuGroup {
 #[contractimpl]
 impl SusuGroupInterface for SusuGroup {
     fn join(env: Env, member: Address) {
-        pending!(env, member)
+        membership::join(&env, &member);
+        storage::extend_instance(&env);
     }
 
     fn leave(env: Env, member: Address) {
-        pending!(env, member)
+        membership::leave(&env, &member);
+        storage::extend_instance(&env);
     }
 
     fn start(env: Env) {
-        pending!(env)
+        membership::start(&env);
+        storage::extend_instance(&env);
     }
 
     fn contribute(env: Env, member: Address) {
-        pending!(env, member)
+        rotation::contribute(&env, &member);
+        storage::extend_instance(&env);
     }
 
     fn advance(env: Env) {
-        pending!(env)
+        rotation::advance(&env);
+        storage::extend_instance(&env);
     }
 
     fn config(env: Env) -> GroupConfig {
