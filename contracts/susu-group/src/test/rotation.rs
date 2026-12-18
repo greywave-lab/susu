@@ -20,23 +20,21 @@ fn everyone_pays(s: &Setup, members: &[Address]) {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn contribute_records_the_payment() {
     let env = Env::default();
     let (s, [a, _, _]) = active_circle(&env);
     let before = s.balance(&a);
 
     s.group.contribute(&a);
+    assert!(env.auths().iter().any(|(who, _)| *who == a));
+    assert_event_named(&env, "contribution_made");
 
     assert_eq!(s.balance(&a), before - AMOUNT);
     assert!(s.group.has_contributed(&1, &a));
     assert_eq!(s.group.cycle(&1).contributions, 1);
-    assert!(env.auths().iter().any(|(who, _)| *who == a));
-    assert_event_named(&env, "contribution_made");
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn contributing_twice_in_a_cycle_fails() {
     let env = Env::default();
     let (s, [a, _, _]) = active_circle(&env);
@@ -47,7 +45,6 @@ fn contributing_twice_in_a_cycle_fails() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn non_members_cannot_contribute() {
     let env = Env::default();
     let (s, _) = active_circle(&env);
@@ -61,7 +58,6 @@ fn non_members_cannot_contribute() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn contributing_before_the_start_fails() {
     let env = Env::default();
     let s = Setup::new(&env, 3);
@@ -71,7 +67,6 @@ fn contributing_before_the_start_fails() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn cannot_settle_before_everyone_pays_or_the_deadline() {
     let env = Env::default();
     let (s, [a, b, _]) = active_circle(&env);
@@ -82,7 +77,6 @@ fn cannot_settle_before_everyone_pays_or_the_deadline() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn settles_early_once_everyone_has_paid() {
     let env = Env::default();
     let (s, order) = active_circle(&env);
@@ -90,21 +84,20 @@ fn settles_early_once_everyone_has_paid() {
     let recipient_before = s.balance(&order[0]);
 
     s.group.advance();
+    assert_event_named(&env, "payout_released");
+    assert_event_named(&env, "cycle_started");
 
     assert_eq!(s.balance(&order[0]), recipient_before + AMOUNT * 3);
     let cycle = s.group.cycle(&1);
     assert!(cycle.settled);
     assert_eq!(cycle.payout, AMOUNT * 3);
     assert!(s.group.member(&order[0]).paid_out);
-    assert_event_named(&env, "payout_released");
-    assert_event_named(&env, "cycle_started");
 
     assert_eq!(s.group.state().current_cycle, 2);
     assert_eq!(s.group.cycle(&2).recipient, order[1]);
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn anyone_can_settle_a_ready_cycle() {
     let env = Env::default();
     let (s, order) = active_circle(&env);
@@ -117,7 +110,6 @@ fn anyone_can_settle_a_ready_cycle() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn a_missed_payment_is_covered_by_the_stake() {
     let env = Env::default();
     let (s, [a, b, c]) = active_circle(&env);
@@ -126,17 +118,16 @@ fn a_missed_payment_is_covered_by_the_stake() {
     let recipient_before = s.balance(&a);
 
     s.group.advance();
+    assert_event_named(&env, "stake_slashed");
 
     // The recipient still gets the full pot.
     assert_eq!(s.balance(&a), recipient_before + AMOUNT * 3);
     let defaulter = s.group.member(&c);
     assert_eq!(defaulter.stake, 0);
     assert_eq!(defaulter.missed_count, 1);
-    assert_event_named(&env, "stake_slashed");
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn a_miss_with_no_stake_left_shrinks_the_pot() {
     let env = Env::default();
     let (s, [a, b, c]) = active_circle(&env);
@@ -158,7 +149,6 @@ fn a_miss_with_no_stake_left_shrinks_the_pot() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn a_full_rotation_pays_everyone_once_and_refunds_stakes() {
     let env = Env::default();
     let (s, order) = active_circle(&env);
@@ -168,10 +158,10 @@ fn a_full_rotation_pays_everyone_once_and_refunds_stakes() {
         everyone_pays(&s, &order);
         s.group.advance();
     }
+    assert_event_named(&env, "group_completed");
 
     let state = s.group.state();
     assert_eq!(state.status, GroupStatus::Completed);
-    assert_event_named(&env, "group_completed");
 
     // Everyone paid 3 contributions, received one 3-contribution pot, and got
     // their stake back, so they end where they started.
@@ -184,7 +174,6 @@ fn a_full_rotation_pays_everyone_once_and_refunds_stakes() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn nothing_can_happen_after_completion() {
     let env = Env::default();
     let (s, order) = active_circle(&env);
