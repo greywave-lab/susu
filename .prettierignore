@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+.next
+out
+target
+*.lock
+pnpm-lock.yaml
+package-lock.json
+
+# The v0-generated webapp isn't Prettier-formatted yet. Formatting it now would
+# rewrite every file under the in-progress bottom-nav work, so it's switched on
+# in feat/frontend-foundation.
+webapp
