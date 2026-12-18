@@ -1,4 +1,8 @@
 #![no_std]
+// `env.events().publish` is deprecated in soroban-sdk 23. This crate is replaced by
+// the susu-factory and susu-group crates (using #[contractevent]) in
+// feat/contracts-workspace-scaffold, so the old API is allowed here until then.
+#![allow(deprecated)]
 
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short, token,
@@ -412,7 +416,7 @@ fn start_cycle(env: &Env, group: &Group, cycle_number: u32) {
 
 fn transfer_in(env: &Env, asset: &Address, from: &Address, amount: i128) {
     let client = token::Client::new(env, asset);
-    client.transfer(from, &env.current_contract_address(), &amount);
+    client.transfer(from, env.current_contract_address(), &amount);
 }
 
 fn transfer_out(env: &Env, asset: &Address, to: &Address, amount: i128) {
