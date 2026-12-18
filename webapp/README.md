@@ -29,23 +29,23 @@ Opens at http://localhost:3000.
 
 ## Scripts
 
-| Command | What it does |
-|---|---|
-| `pnpm dev` | Start the dev server |
-| `pnpm build` | Production build |
-| `pnpm start` | Serve the production build |
+| Command          | What it does                                                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`       | Start the dev server                                                                                                       |
+| `pnpm build`     | Production build                                                                                                           |
+| `pnpm start`     | Serve the production build                                                                                                 |
 | `pnpm typecheck` | Run the TypeScript compiler without emitting files. CI runs this because `next.config.mjs` skips type errors during build. |
 
 ## Routes
 
-| Route | Screen |
-|---|---|
-| `/` | Landing |
-| `/groups` | My circles dashboard |
-| `/groups/new` | Create a circle |
-| `/groups/[id]` | Circle detail: rotation wheel, contribution, activity |
-| `/groups/[id]/join` | Join a circle |
-| `/profile` | Wallet, circles and reputation |
+| Route               | Screen                                                |
+| ------------------- | ----------------------------------------------------- |
+| `/`                 | Landing                                               |
+| `/groups`           | My circles dashboard                                  |
+| `/groups/new`       | Create a circle                                       |
+| `/groups/[id]`      | Circle detail: rotation wheel, contribution, activity |
+| `/groups/[id]/join` | Join a circle                                         |
+| `/profile`          | Wallet, circles and reputation                        |
 
 ## Project structure
 
