@@ -1,0 +1,15 @@
+[package]
+name = "susu-types"
+version = "0.1.0"
+description = "Types and constants shared by the Susu factory and group contracts"
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
