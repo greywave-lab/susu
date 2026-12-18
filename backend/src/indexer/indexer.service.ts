@@ -60,9 +60,10 @@ export class IndexerService {
       await this.handleEvent(event);
     }
 
-    const processedThrough = response.events.length > 0
-      ? response.events[response.events.length - 1].ledger
-      : latestLedger.sequence;
+    const processedThrough =
+      response.events.length > 0
+        ? response.events[response.events.length - 1].ledger
+        : latestLedger.sequence;
 
     await this.supabase
       .from('indexer_state')
@@ -121,12 +122,7 @@ export class IndexerService {
   }
 
   private async onMemberJoined(event: rpc.Api.EventResponse, data: unknown): Promise<void> {
-    const [groupId, member, stakeLocked, payoutPosition] = data as [
-      bigint,
-      string,
-      bigint,
-      number,
-    ];
+    const [groupId, member, stakeLocked, payoutPosition] = data as [bigint, string, bigint, number];
 
     await this.supabase.from('members').upsert(
       {
@@ -156,7 +152,13 @@ export class IndexerService {
         .eq('contract_group_id', Number(groupId));
     }
 
-    await this.logActivity(event, Number(groupId), 'member_joined', member, 'Member joined the group');
+    await this.logActivity(
+      event,
+      Number(groupId),
+      'member_joined',
+      member,
+      'Member joined the group',
+    );
   }
 
   private async onContribution(event: rpc.Api.EventResponse, data: unknown): Promise<void> {
@@ -189,20 +191,18 @@ export class IndexerService {
       bigint,
     ];
 
-    await this.supabase
-      .from('cycles')
-      .upsert(
-        {
-          contract_group_id: Number(groupId),
-          cycle_number: cycleNumber,
-          recipient,
-          deadline: new Date().toISOString(),
-          payout_released: true,
-          payout_amount: payoutAmount.toString(),
-          released_at: new Date().toISOString(),
-        },
-        { onConflict: 'contract_group_id,cycle_number' },
-      );
+    await this.supabase.from('cycles').upsert(
+      {
+        contract_group_id: Number(groupId),
+        cycle_number: cycleNumber,
+        recipient,
+        deadline: new Date().toISOString(),
+        payout_released: true,
+        payout_amount: payoutAmount.toString(),
+        released_at: new Date().toISOString(),
+      },
+      { onConflict: 'contract_group_id,cycle_number' },
+    );
 
     await this.supabase
       .from('members')
