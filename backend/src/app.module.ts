@@ -1,17 +1,10 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { ScheduleModule } from '@nestjs/schedule';
-import { SupabaseModule } from './supabase/supabase.module.js';
-import { IndexerModule } from './indexer/indexer.module.js';
+import { AppConfigModule } from './config/config.module.js';
 import { GroupsModule } from './groups/groups.module.js';
+import { MembersModule } from './members/members.module.js';
+import { PersistenceModule } from './persistence/persistence.module.js';
 
 @Module({
-  imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
-    ScheduleModule.forRoot(),
-    SupabaseModule,
-    IndexerModule,
-    GroupsModule,
-  ],
+  imports: [AppConfigModule.forRoot(), PersistenceModule, GroupsModule, MembersModule],
 })
 export class AppModule {}

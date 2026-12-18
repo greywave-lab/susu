@@ -1,62 +1,49 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { SUPABASE_CLIENT } from '../supabase/supabase.module.js';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import type { ChainEvent } from '../domain/chain-event.js';
+import type { Circle } from '../domain/circle.js';
+import type { Cycle } from '../domain/cycle.js';
+import type { Member } from '../domain/member.js';
+import { ChainEventRepository } from '../repositories/chain-event.repository.js';
+import { CircleRepository, type ListCirclesParams } from '../repositories/circle.repository.js';
+import { CycleRepository } from '../repositories/cycle.repository.js';
+import { MemberRepository } from '../repositories/member.repository.js';
 
+export interface GroupDetail extends Circle {
+  members: Member[];
+  cycles: Cycle[];
+}
+
+/** Read-only queries about circles. Depends only on repository interfaces. */
 @Injectable()
 export class GroupsService {
-  constructor(@Inject(SUPABASE_CLIENT) private readonly supabase: SupabaseClient) {}
+  constructor(
+    private readonly circles: CircleRepository,
+    private readonly members: MemberRepository,
+    private readonly cycles: CycleRepository,
+    private readonly events: ChainEventRepository,
+  ) {}
 
-  async listGroups() {
-    const { data, error } = await this.supabase
-      .from('groups')
-      .select('*, members(count)')
-      .order('created_at', { ascending: false });
-    if (error) throw error;
-    return data;
+  listGroups(params: ListCirclesParams): Promise<Circle[]> {
+    return this.circles.list(params);
   }
 
-  async getGroup(contractGroupId: number) {
-    const { data: group, error } = await this.supabase
-      .from('groups')
-      .select('*')
-      .eq('contract_group_id', contractGroupId)
-      .maybeSingle();
-    if (error) throw error;
-    if (!group) throw new NotFoundException(`Group ${contractGroupId} not found`);
-
-    const [{ data: members }, { data: cycles }] = await Promise.all([
-      this.supabase
-        .from('members')
-        .select('*')
-        .eq('contract_group_id', contractGroupId)
-        .order('payout_position', { ascending: true }),
-      this.supabase
-        .from('cycles')
-        .select('*')
-        .eq('contract_group_id', contractGroupId)
-        .order('cycle_number', { ascending: true }),
+  async getGroup(address: string): Promise<GroupDetail> {
+    const circle = await this.requireCircle(address);
+    const [members, cycles] = await Promise.all([
+      this.members.listByCircle(address),
+      this.cycles.listByCircle(address),
     ]);
-
-    return { ...group, members: members ?? [], cycles: cycles ?? [] };
+    return { ...circle, members, cycles };
   }
 
-  async getActivity(contractGroupId: number) {
-    const { data, error } = await this.supabase
-      .from('activity_feed')
-      .select('*')
-      .eq('contract_group_id', contractGroupId)
-      .order('created_at', { ascending: false })
-      .limit(100);
-    if (error) throw error;
-    return data;
+  async getActivity(address: string, limit: number): Promise<ChainEvent[]> {
+    await this.requireCircle(address);
+    return this.events.listByCircle(address, limit);
   }
 
-  async getMemberships(walletAddress: string) {
-    const { data, error } = await this.supabase
-      .from('members')
-      .select('*, groups(*)')
-      .eq('wallet_address', walletAddress);
-    if (error) throw error;
-    return data;
+  private async requireCircle(address: string): Promise<Circle> {
+    const circle = await this.circles.findByAddress(address);
+    if (!circle) throw new NotFoundException(`Circle ${address} not found`);
+    return circle;
   }
 }

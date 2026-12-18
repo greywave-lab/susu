@@ -1,0 +1,173 @@
+// Susu backend schema.
+//
+// The Soroban contracts are the source of truth. These tables mirror their
+// state for fast reads, and are only ever changed through Prisma migrations
+// (prisma/migrations). Never edit tables by hand in the Supabase dashboard.
+//
+// Amounts are token amounts in the token's smallest unit. Contracts use i128,
+// so they are stored as NUMERIC(39, 0) and exposed by the API as strings.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum CircleStatus {
+  FORMING
+  ACTIVE
+  COMPLETED
+}
+
+/// Anyone who has created, joined or signed in to a circle, by wallet address.
+model User {
+  id            String   @id @default(uuid()) @db.Uuid
+  /// Stellar account address (G...).
+  walletAddress String   @unique @map("wallet_address")
+  displayName   String?  @map("display_name")
+  /// Path of the avatar image in Supabase Storage.
+  avatarPath    String?  @map("avatar_path")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  createdCircles Circle[] @relation("CircleInitiator")
+  memberships    Member[]
+
+  @@map("users")
+}
+
+/// One savings circle: a susu-group contract deployed by the factory.
+model Circle {
+  /// The group contract address (C...).
+  address            String       @id
+  factoryAddress     String       @map("factory_address")
+  initiatorAddress   String       @map("initiator_address")
+  tokenAddress       String       @map("token_address")
+  contributionAmount Decimal      @map("contribution_amount") @db.Decimal(39, 0)
+  /// Seconds.
+  cycleDuration      Int          @map("cycle_duration")
+  maxMembers         Int          @map("max_members")
+  status             CircleStatus @default(FORMING)
+  /// The cycle in progress, from 1. Zero while forming.
+  currentCycle       Int          @default(0) @map("current_cycle")
+  memberCount        Int          @default(0) @map("member_count")
+  startedAt          DateTime?    @map("started_at")
+  completedAt        DateTime?    @map("completed_at")
+  /// Ledger and ledger close time of the group_created event.
+  createdLedger      Int          @map("created_ledger")
+  createdAt          DateTime     @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+
+  initiator     User           @relation("CircleInitiator", fields: [initiatorAddress], references: [walletAddress])
+  members       Member[]
+  cycles        Cycle[]
+  contributions Contribution[]
+  events        ChainEvent[]
+
+  @@index([initiatorAddress])
+  @@index([status])
+  @@index([createdAt])
+  @@map("circles")
+}
+
+/// A member's standing in one circle.
+model Member {
+  id            String   @id @default(uuid()) @db.Uuid
+  circleAddress String   @map("circle_address")
+  walletAddress String   @map("wallet_address")
+  /// Place in the payout rotation, from 0.
+  position      Int
+  stake         Decimal  @db.Decimal(39, 0)
+  paidOut       Boolean  @default(false) @map("paid_out")
+  missedCount   Int      @default(0) @map("missed_count")
+  joinedAt      DateTime @map("joined_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  circle Circle @relation(fields: [circleAddress], references: [address], onDelete: Cascade)
+  user   User   @relation(fields: [walletAddress], references: [walletAddress])
+
+  @@unique([circleAddress, walletAddress])
+  @@index([walletAddress])
+  @@map("members")
+}
+
+/// One cycle of a circle's rotation.
+model Cycle {
+  id               String    @id @default(uuid()) @db.Uuid
+  circleAddress    String    @map("circle_address")
+  number           Int
+  recipientAddress String    @map("recipient_address")
+  deadline         DateTime
+  contributions    Int       @default(0)
+  settled          Boolean   @default(false)
+  payout           Decimal   @default(0) @db.Decimal(39, 0)
+  settledAt        DateTime? @map("settled_at")
+
+  circle             Circle         @relation(fields: [circleAddress], references: [address], onDelete: Cascade)
+  contributionsMade  Contribution[]
+
+  @@unique([circleAddress, number])
+  @@map("cycles")
+}
+
+/// A member's payment for one cycle.
+model Contribution {
+  id            String   @id @default(uuid()) @db.Uuid
+  circleAddress String   @map("circle_address")
+  cycleNumber   Int      @map("cycle_number")
+  walletAddress String   @map("wallet_address")
+  amount        Decimal  @db.Decimal(39, 0)
+  txHash        String   @map("tx_hash")
+  ledger        Int
+  createdAt     DateTime @map("created_at")
+
+  circle Circle @relation(fields: [circleAddress], references: [address], onDelete: Cascade)
+  cycle  Cycle  @relation(fields: [circleAddress, cycleNumber], references: [circleAddress, number], onDelete: Cascade)
+
+  @@unique([circleAddress, cycleNumber, walletAddress])
+  @@index([walletAddress])
+  @@map("contributions")
+}
+
+/// Append-only log of every contract event the indexer has processed.
+/// Doubles as the activity feed. The unique key makes re-processing an event
+/// a no-op, so the indexer can safely retry.
+model ChainEvent {
+  id              String   @id @default(uuid()) @db.Uuid
+  /// The contract that published the event (factory or group).
+  contractAddress String   @map("contract_address")
+  /// The circle the event is about, when there is one.
+  circleAddress   String?  @map("circle_address")
+  /// Event name: the first topic, e.g. "member_joined".
+  name            String
+  ledger          Int
+  ledgerClosedAt  DateTime @map("ledger_closed_at")
+  txHash          String   @map("tx_hash")
+  /// Position of the event within its transaction.
+  eventIndex      Int      @map("event_index")
+  /// Remaining topics and the event data, decoded to JSON.
+  topics          Json
+  data            Json
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  circle Circle? @relation(fields: [circleAddress], references: [address], onDelete: Cascade)
+
+  @@unique([contractAddress, ledger, txHash, eventIndex])
+  @@index([circleAddress, ledger])
+  @@index([name])
+  @@map("chain_events")
+}
+
+/// Where the indexer has read up to, per event stream (e.g. "factory").
+model IndexerCursor {
+  stream     String   @id
+  /// Soroban RPC paging cursor to resume from.
+  cursor     String?
+  lastLedger Int      @default(0) @map("last_ledger")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("indexer_cursors")
+}
