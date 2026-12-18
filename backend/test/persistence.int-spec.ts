@@ -1,0 +1,139 @@
+import { ConfigService } from '@nestjs/config';
+import { PrismaChainEventRepository } from '../src/persistence/prisma/prisma-chain-event.repository.js';
+import { PrismaCircleRepository } from '../src/persistence/prisma/prisma-circle.repository.js';
+import { PrismaContributionRepository } from '../src/persistence/prisma/prisma-contribution.repository.js';
+import { PrismaCycleRepository } from '../src/persistence/prisma/prisma-cycle.repository.js';
+import { PrismaIndexerCursorRepository } from '../src/persistence/prisma/prisma-indexer-cursor.repository.js';
+import { PrismaMemberRepository } from '../src/persistence/prisma/prisma-member.repository.js';
+import { PrismaUserRepository } from '../src/persistence/prisma/prisma-user.repository.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import { aChainEvent, aCircle, accountAddress, aCycle, aMember } from './support/builders.js';
+
+// The Prisma repositories against a real, migrated Postgres. Needs
+// DATABASE_URL (run `npm run test:integration`); CI doesn't run these.
+// Every row is created with random addresses and deleted afterwards, so it
+// is safe to run against a development database.
+describe('Prisma repositories (integration)', () => {
+  let prisma: PrismaService;
+  const circleAddresses: string[] = [];
+  const wallets: string[] = [];
+  const streams: string[] = [];
+
+  beforeAll(async () => {
+    const config = { get: () => process.env.DATABASE_URL } as unknown as ConfigService;
+    prisma = new PrismaService(config as never);
+    await prisma.onModuleInit();
+  });
+
+  afterAll(async () => {
+    await prisma.circle.deleteMany({ where: { address: { in: circleAddresses } } });
+    await prisma.user.deleteMany({ where: { walletAddress: { in: wallets } } });
+    await prisma.indexerCursor.deleteMany({ where: { stream: { in: streams } } });
+    await prisma.onModuleDestroy();
+  });
+
+  /** A circle row (and its initiator user) that afterAll cleans up. */
+  async function seedCircle(overrides = {}) {
+    const circle = aCircle(overrides);
+    circleAddresses.push(circle.address);
+    wallets.push(circle.initiatorAddress);
+    await new PrismaCircleRepository(prisma).upsert(circle);
+    return circle;
+  }
+
+  it('circles: upsert creates the initiator and round-trips every field', async () => {
+    const circle = await seedCircle({
+      contributionAmount: '170141183460469231731687303715884105727',
+    });
+    const repo = new PrismaCircleRepository(prisma);
+
+    expect(await repo.findByAddress(circle.address)).toEqual(circle);
+    expect(
+      await new PrismaUserRepository(prisma).findByWallet(circle.initiatorAddress),
+    ).not.toBeNull();
+
+    await repo.upsert({ ...circle, status: 'active', currentCycle: 1 });
+    expect((await repo.findByAddress(circle.address))?.status).toBe('active');
+    expect(await repo.listByInitiator(circle.initiatorAddress)).toHaveLength(1);
+    expect(await repo.listByAddresses([circle.address])).toHaveLength(1);
+  });
+
+  it('members: upsert, list in rotation order, remove', async () => {
+    const circle = await seedCircle();
+    const repo = new PrismaMemberRepository(prisma);
+    const second = aMember({ circleAddress: circle.address, position: 1 });
+    const first = aMember({ circleAddress: circle.address, position: 0 });
+    wallets.push(first.walletAddress, second.walletAddress);
+
+    await repo.upsert(second);
+    await repo.upsert(first);
+    expect(await repo.listByCircle(circle.address)).toEqual([first, second]);
+    expect(await repo.listByWallet(first.walletAddress)).toEqual([first]);
+
+    await repo.remove(circle.address, second.walletAddress);
+    expect(await repo.listByCircle(circle.address)).toEqual([first]);
+  });
+
+  it('cycles and contributions: upsert and idempotent record', async () => {
+    const circle = await seedCircle();
+    const cycles = new PrismaCycleRepository(prisma);
+    const cycle = aCycle({ circleAddress: circle.address });
+    await cycles.upsert(cycle);
+    await cycles.upsert({ ...cycle, settled: true, payout: '300' });
+    expect(await cycles.listByCircle(circle.address)).toEqual([
+      { ...cycle, settled: true, payout: '300' },
+    ]);
+
+    const contributions = new PrismaContributionRepository(prisma);
+    const contribution = {
+      circleAddress: circle.address,
+      cycleNumber: 1,
+      walletAddress: accountAddress(),
+      amount: '100',
+      txHash: 'ab'.repeat(32),
+      ledger: 5,
+      createdAt: new Date('2026-12-18T00:00:00Z'),
+    };
+    await contributions.record(contribution);
+    await contributions.record(contribution);
+    expect(await contributions.listByCycle(circle.address, 1)).toEqual([contribution]);
+  });
+
+  it('chain events: recording the same event twice is a no-op', async () => {
+    const circle = await seedCircle();
+    const repo = new PrismaChainEventRepository(prisma);
+    const event = aChainEvent({
+      contractAddress: circle.address,
+      circleAddress: circle.address,
+      topics: ['G...'],
+      data: { position: 1, stake: '100' },
+    });
+
+    expect(await repo.record(event)).toBe(true);
+    expect(await repo.record(event)).toBe(false);
+    expect(await repo.listByCircle(circle.address, 10)).toEqual([event]);
+  });
+
+  it('users: upsert leaves omitted fields unchanged', async () => {
+    const wallet = accountAddress();
+    wallets.push(wallet);
+    const repo = new PrismaUserRepository(prisma);
+
+    await repo.upsert({ walletAddress: wallet, displayName: 'Ada', avatarPath: 'avatars/a.png' });
+    const updated = await repo.upsert({ walletAddress: wallet, displayName: 'Ada L.' });
+
+    expect(updated.displayName).toBe('Ada L.');
+    expect(updated.avatarPath).toBe('avatars/a.png');
+  });
+
+  it('indexer cursors: save and read back', async () => {
+    const stream = `test-${accountAddress()}`;
+    streams.push(stream);
+    const repo = new PrismaIndexerCursorRepository(prisma);
+
+    expect(await repo.get(stream)).toBeNull();
+    await repo.save({ stream, cursor: 'abc', lastLedger: 42 });
+    await repo.save({ stream, cursor: 'def', lastLedger: 43 });
+    expect(await repo.get(stream)).toEqual({ stream, cursor: 'def', lastLedger: 43 });
+  });
+});
