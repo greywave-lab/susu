@@ -1,5 +1,5 @@
-import { GroupsScreen } from "@/components/susu/screens"
+import { GroupsScreen } from '@/components/susu/screens';
 
 export default function Page() {
-  return <GroupsScreen />
+  return <GroupsScreen />;
 }

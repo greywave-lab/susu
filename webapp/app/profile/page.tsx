@@ -1,5 +1,5 @@
-import { ProfileScreen } from "@/components/susu/screens"
+import { ProfileScreen } from '@/components/susu/screens';
 
 export default function Page() {
-  return <ProfileScreen />
+  return <ProfileScreen />;
 }
