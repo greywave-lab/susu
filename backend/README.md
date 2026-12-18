@@ -1,6 +1,6 @@
 # Susu backend
 
-Indexer + read API for Susu (see the root [`SUSU_PROJECT_SPEC.md`](../SUSU_PROJECT_SPEC.md),
+Indexer + read API for Susu (see [`docs/SUSU_PROJECT_SPEC.md`](../docs/SUSU_PROJECT_SPEC.md),
 Section 4). Mirrors on-chain Soroban contract events into Supabase/Postgres
 for fast reads and realtime push to the frontend. **Writes only from the
 indexer**, using the Supabase service-role key — the frontend reads via the

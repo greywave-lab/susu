@@ -1,0 +1,55 @@
+name: Webapp
+
+on:
+  pull_request:
+    paths:
+      - 'webapp/**'
+      - '.github/workflows/webapp.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'webapp/**'
+      - '.github/workflows/webapp.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: webapp
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+
+jobs:
+  check:
+    name: typecheck, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # Install the exact pnpm version from webapp/package.json "packageManager",
+      # so CI, local and Vercel builds all use the same pnpm.
+      - name: Install pnpm
+        run: npm install -g "$(node -p "require('./package.json').packageManager")"
+
+      - run: pnpm install --frozen-lockfile
+
+      # next.config.mjs sets ignoreBuildErrors, so type errors are caught here.
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      # The webapp has no test runner yet (added in feat/frontend-foundation).
+      - name: Test
+        run: pnpm run --if-present test
+
+      - name: Build
+        run: pnpm run build
