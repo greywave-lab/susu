@@ -1,7 +1,7 @@
 # susu-contract
 
 The Soroban smart contract that enforces Susu's rotating savings circle — see
-the root [`README.md`](../../README.md) and [`SUSU_PROJECT_SPEC.md`](../../SUSU_PROJECT_SPEC.md)
+the root [`README.md`](../../README.md) and [`docs/SUSU_PROJECT_SPEC.md`](../../docs/SUSU_PROJECT_SPEC.md)
 for the full design.
 
 ## Interface
@@ -26,12 +26,18 @@ The contract publishes an event for every state change (`group.created`,
 
 ## Build & test
 
-Requires Rust (stable; tested on 1.88+) with the `wasm32-unknown-unknown`
-target, and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli/stellar-cli).
+Requires [rustup](https://rustup.rs) and the
+[Stellar CLI](https://developers.stellar.org/docs/tools/cli/stellar-cli). The
+Rust version, `rustfmt`/`clippy` and the `wasm32v1-none` target are pinned in
+[`../rust-toolchain.toml`](../rust-toolchain.toml), and rustup installs them
+the first time you run cargo in `contracts/`. Run commands from the
+`contracts/` workspace root:
 
 ```bash
-rustup target add wasm32-unknown-unknown
-cargo test
+cd contracts
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
 ```
 
 7 unit tests cover group creation/joining, the full rotation with
@@ -41,10 +47,11 @@ handling, and the leave-group refund path.
 ## Build the wasm
 
 ```bash
+cd contracts
 stellar contract build
 ```
 
-Produces `target/wasm32-unknown-unknown/release/susu_contract.wasm`.
+Produces `contracts/target/wasm32v1-none/release/susu_contract.wasm`.
 
 ## Deploy to testnet
 
@@ -52,7 +59,7 @@ Produces `target/wasm32-unknown-unknown/release/susu_contract.wasm`.
 stellar keys generate deployer --network testnet --fund
 
 stellar contract deploy \
-  --wasm target/wasm32-unknown-unknown/release/susu_contract.wasm \
+  --wasm target/wasm32v1-none/release/susu_contract.wasm \
   --source deployer \
   --network testnet
 ```
