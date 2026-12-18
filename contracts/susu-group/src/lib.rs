@@ -13,6 +13,9 @@
 //! - [`storage`]: storage keys (`DataKey`) and typed accessors
 //! - [`events`]: every event the contract publishes
 //! - [`access`]: roles and authorization checks
+//! - [`membership`]: joining, leaving and starting (while forming)
+//! - [`rotation`]: contributions, settling cycles, slashing and completion
+//! - [`token`]: moving the circle's token in and out
 #![no_std]
 
 pub mod access;
@@ -20,7 +23,10 @@ pub mod contract;
 pub mod errors;
 pub mod events;
 pub mod interface;
+pub mod membership;
+pub mod rotation;
 pub mod storage;
+pub mod token;
 pub mod types;
 
 pub use contract::{SusuGroup, SusuGroupClient};
