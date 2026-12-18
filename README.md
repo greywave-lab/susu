@@ -96,3 +96,4 @@ protection, or PRs that don't touch an app will wait on a check that never runs.
 <!-- TODO: list all team members -->
 
 - **Sterlingrichiez**
+- **Oluwaseyi89**
