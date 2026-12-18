@@ -62,3 +62,13 @@ fn reading_a_non_member_fails_with_not_member() {
         .unwrap();
     assert_eq!(err, crate::GroupError::NotMember.into());
 }
+
+#[test]
+fn deployment_needs_the_factory_and_initiator_to_authorize() {
+    let env = Env::default();
+    let s = Setup::new(&env, 4);
+
+    // A circle can't claim to come from a factory that didn't deploy it.
+    assert!(env.auths().iter().any(|(who, _)| *who == s.factory));
+    assert!(env.auths().iter().any(|(who, _)| *who == s.initiator));
+}

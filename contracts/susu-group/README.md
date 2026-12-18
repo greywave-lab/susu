@@ -10,7 +10,7 @@ trait.
 
 | Function | Who can call | What it does |
 |---|---|---|
-| `__constructor(factory, initiator, config)` | The factory, at deployment | Validates the config and stores the circle. The initiator joins as the first member (from `feat/group-contract-core`) |
+| `__constructor(factory, initiator, config)` | The factory, at deployment | Validates the config, stores the circle, and enrolls the initiator as the first member (locking their stake). The factory and the initiator must both authorize it |
 | `join(member)` | Anyone, while forming | Joins and locks a stake of one contribution. Starts the circle when it's full |
 | `leave(member)` | A member, while forming | Leaves and gets the stake back |
 | `start()` | The initiator, while forming | Starts early, with at least 2 members |
@@ -21,10 +21,14 @@ trait.
 ## Rules
 
 - **Rotation order** is sign-up order. The initiator receives the first pot.
+- **Number of cycles** equals the number of members when the circle starts.
+  A circle started early with fewer than `max_members` runs fewer cycles.
 - **Stake**: every member locks one contribution when they join.
 - **Missed payment**: when a cycle is settled, anyone who didn't pay has their
   stake used to cover the gap, so the recipient still gets the full pot. If the
-  stake is already used up, the pot is smaller by that amount.
+  stake is already used up, the pot is smaller by that amount. Every miss
+  increases the member's `missed_count` and publishes `stake_slashed`, with
+  `amount` 0 when there was no stake left.
 - **Completion**: after every member has received one pot, remaining stakes are
   refunded.
 
@@ -34,7 +38,7 @@ Defined in [`src/access.rs`](src/access.rs):
 
 | Role | Held by | Can |
 |---|---|---|
-| `Factory` | The factory that deployed the circle | Nothing after deployment. Recorded so anyone can verify where the circle came from |
+| `Factory` | The factory that deployed the circle | Must authorize the deployment, so a circle can't claim a factory that didn't create it. No powers afterwards |
 | `Initiator` | Whoever created the circle | Start it early |
 | `Member` | Everyone who joined | Contribute, and leave before the start |
 
@@ -73,6 +77,18 @@ by field name.
 | `payout_released` | `recipient` | `cycle`, `amount` |
 | `group_completed` | | `completed_at` |
 
+## Code layout
+
+`contract.rs` only routes each entry point to the module that owns it:
+
+- `membership.rs`: `join`, `leave`, `start`, and enrolling the initiator
+- `rotation.rs`: starting the rotation, `contribute`, `advance`, slashing and
+  completion
+- `token.rs`: moving the circle's token in and out of the contract
+
+Storage goes only through `storage.rs`, authorization through `access.rs`,
+and events through `events.rs`.
+
 ## Storage
 
 Defined in [`src/storage.rs`](src/storage.rs) as `DataKey`:
@@ -86,6 +102,5 @@ Defined in [`src/storage.rs`](src/storage.rs) as `DataKey`:
 
 ```bash
 cd contracts
-cargo test -p susu-group               # passing tests
-cargo test -p susu-group -- --ignored  # the spec for feat/group-contract-core
+cargo test -p susu-group
 ```

@@ -6,7 +6,6 @@ use crate::{GroupError, GroupStatus};
 use soroban_sdk::{testutils::Address as _, vec, Address, Env};
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn initiator_joins_as_first_member_at_creation() {
     let env = Env::default();
     let s = Setup::new(&env, 3);
@@ -20,13 +19,13 @@ fn initiator_joins_as_first_member_at_creation() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn join_locks_stake_and_takes_the_next_position() {
     let env = Env::default();
     let s = Setup::new(&env, 3);
     let member = s.funded_account();
 
     s.group.join(&member);
+    assert_event_named(&env, "member_joined");
 
     let state = s.group.member(&member);
     assert_eq!(state.position, 1);
@@ -35,11 +34,9 @@ fn join_locks_stake_and_takes_the_next_position() {
     assert_eq!(state.missed_count, 0);
     assert_eq!(s.balance(&member), STARTING_BALANCE - AMOUNT);
     assert_eq!(s.group.members(), vec![&env, s.initiator.clone(), member]);
-    assert_event_named(&env, "member_joined");
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn join_requires_the_members_signature() {
     let env = Env::default();
     let s = Setup::new(&env, 3);
@@ -51,7 +48,6 @@ fn join_requires_the_members_signature() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn joining_twice_fails() {
     let env = Env::default();
     let s = Setup::new(&env, 3);
@@ -61,12 +57,13 @@ fn joining_twice_fails() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn filling_the_circle_starts_it_and_cycle_one() {
     let env = Env::default();
     let s = Setup::new(&env, 3);
 
     s.join_members(2);
+    assert_event_named(&env, "group_started");
+    assert_event_named(&env, "cycle_started");
 
     let state = s.group.state();
     assert_eq!(state.status, GroupStatus::Active);
@@ -78,12 +75,9 @@ fn filling_the_circle_starts_it_and_cycle_one() {
     assert_eq!(cycle.deadline, state.started_at + DURATION);
     assert_eq!(cycle.contributions, 0);
     assert!(!cycle.settled);
-    assert_event_named(&env, "group_started");
-    assert_event_named(&env, "cycle_started");
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn joining_after_the_start_fails() {
     let env = Env::default();
     let s = Setup::new(&env, 2);
@@ -95,7 +89,6 @@ fn joining_after_the_start_fails() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn leave_refunds_the_stake_and_closes_the_gap() {
     let env = Env::default();
     let s = Setup::new(&env, 4);
@@ -103,6 +96,7 @@ fn leave_refunds_the_stake_and_closes_the_gap() {
     let (leaver, stayer) = (&members[0], &members[1]);
 
     s.group.leave(leaver);
+    assert_event_named(&env, "member_left");
 
     assert_eq!(s.balance(leaver), STARTING_BALANCE);
     assert_eq!(
@@ -112,11 +106,9 @@ fn leave_refunds_the_stake_and_closes_the_gap() {
     assert_eq!(s.group.member(stayer).position, 1);
     assert_eq!(s.group.state().member_count, 2);
     assert!(s.group.try_member(leaver).is_err());
-    assert_event_named(&env, "member_left");
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn leaving_when_not_a_member_fails() {
     let env = Env::default();
     let s = Setup::new(&env, 3);
@@ -130,7 +122,6 @@ fn leaving_when_not_a_member_fails() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn leaving_after_the_start_fails() {
     let env = Env::default();
     let s = Setup::new(&env, 2);
@@ -141,7 +132,6 @@ fn leaving_after_the_start_fails() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn initiator_can_start_early_with_enough_members() {
     let env = Env::default();
     let s = Setup::new(&env, 5);
@@ -157,7 +147,6 @@ fn initiator_can_start_early_with_enough_members() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn starting_with_too_few_members_fails() {
     let env = Env::default();
     let s = Setup::new(&env, 5);
@@ -167,7 +156,6 @@ fn starting_with_too_few_members_fails() {
 }
 
 #[test]
-#[ignore = "implemented in feat/group-contract-core"]
 fn starting_twice_fails() {
     let env = Env::default();
     let s = Setup::new(&env, 2);
