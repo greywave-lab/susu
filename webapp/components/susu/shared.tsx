@@ -1,11 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import {
-  ArrowDownLeft,
   ArrowUpRight,
-  Bell,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -13,56 +10,13 @@ import {
   CircleHelp,
   Copy,
   ExternalLink,
-  Home,
-  Plus,
   ShieldCheck,
   Users,
-  Wallet,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-
-export const members = [
-  { name: 'You', initials: 'AM', color: 'avatar-indigo' },
-  { name: 'Kofi', initials: 'KO', color: 'avatar-gold' },
-  { name: 'Amara', initials: 'AJ', color: 'avatar-terra' },
-  { name: 'Lena', initials: 'LN', color: 'avatar-slate' },
-  { name: 'Kwame', initials: 'KB', color: 'avatar-indigo' },
-  { name: 'Zuri', initials: 'ZM', color: 'avatar-gold' },
-];
-
-export const groups = [
-  {
-    id: 'circle-01',
-    name: 'Sunday Best Circle',
-    members: 6,
-    pot: '250 XLM',
-    amount: '50 XLM',
-    deadline: '2 days, 4 hrs',
-    yourTurn: true,
-    colors: 'indigo',
-  },
-  {
-    id: 'circle-02',
-    name: 'The Builders Fund',
-    members: 8,
-    pot: '640 XLM',
-    amount: '80 XLM',
-    deadline: '5 days, 12 hrs',
-    yourTurn: false,
-    colors: 'terra',
-  },
-  {
-    id: 'circle-03',
-    name: 'Cousins & Co.',
-    members: 5,
-    pot: '175 XLM',
-    amount: '35 XLM',
-    deadline: '1 day, 8 hrs',
-    yourTurn: false,
-    colors: 'gold',
-  },
-];
+import type { CircleSummary } from '@/lib/domain/types';
+import { sampleMembers } from '@/lib/sample-data';
 
 export function Logo({ inverse = false }: { inverse?: boolean }) {
   return (
@@ -73,55 +27,10 @@ export function Logo({ inverse = false }: { inverse?: boolean }) {
   );
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const [connected, setConnected] = useState(false);
-  const nav = [
-    { href: '/groups', label: 'My circles', icon: Users },
-    { href: '/profile', label: 'My profile', icon: Home },
-  ];
-  return (
-    <div className="app-frame">
-      <header className="topbar">
-        <Logo />
-        <nav className="desktop-nav" aria-label="Main navigation">
-          {nav.map(({ href, label }) => (
-            <Link
-              key={href}
-              href={href}
-              className={pathname.startsWith(href) ? 'nav-link active' : 'nav-link'}
-            >
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <div className="top-actions">
-          <button className="icon-button" aria-label="Notifications">
-            <Bell size={18} />
-            <i />
-          </button>
-          <button className="wallet-button" onClick={() => setConnected(!connected)}>
-            <Wallet size={16} />
-            <span>{connected ? 'G...8K2' : 'Connect wallet'}</span>
-          </button>
-        </div>
-      </header>
-      <main>{children}</main>
-      <footer className="footer">
-        <Logo />
-        <span>Save together. Grow together.</span>
-        <Link href="/groups">
-          Your circles <ArrowUpRight size={14} />
-        </Link>
-      </footer>
-    </div>
-  );
-}
-
 export function AvatarStack({ count = 5 }: { count?: number }) {
   return (
     <div className="avatar-stack" aria-label={`${count} circle members`}>
-      {members.slice(0, Math.min(count, 5)).map((m, i) => (
+      {sampleMembers.slice(0, Math.min(count, 5)).map((m, i) => (
         <span key={m.initials} className={`avatar ${m.color}`} style={{ zIndex: 8 - i }}>
           {m.initials}
         </span>
@@ -146,14 +55,14 @@ export function BackLink({
   );
 }
 
-export function GroupCard({ group }: { group: (typeof groups)[number] }) {
+export function GroupCard({ group }: { group: CircleSummary }) {
   return (
     <Link href={`/groups/${group.id}`} className="group-card">
       <div className="group-card-top">
-        <div className={`group-symbol symbol-${group.colors}`}>
+        <div className={`group-symbol symbol-${group.color}`}>
           <Users size={19} />
         </div>
-        {group.yourTurn && (
+        {group.isYourTurn && (
           <span className="turn-badge">
             <span />
             Your turn
@@ -162,17 +71,17 @@ export function GroupCard({ group }: { group: (typeof groups)[number] }) {
       </div>
       <h3>{group.name}</h3>
       <p className="group-sub">
-        {group.members} members <span>·</span> {group.amount} / cycle
+        {group.memberCount} members <span>·</span> {group.amountLabel} / cycle
       </p>
-      <AvatarStack count={group.members} />
+      <AvatarStack count={group.memberCount} />
       <div className="group-card-bottom">
         <div>
           <span className="eyebrow">Current pot</span>
-          <strong>{group.pot}</strong>
+          <strong>{group.potLabel}</strong>
         </div>
         <div className="countdown">
           <span className="eyebrow">Next payout in</span>
-          <strong>{group.deadline}</strong>
+          <strong>{group.nextPayoutLabel}</strong>
         </div>
         <ChevronRight className="card-chevron" size={17} />
       </div>
