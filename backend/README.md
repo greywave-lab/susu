@@ -1,75 +1,164 @@
 # Susu backend
 
-Indexer + read API for Susu (see [`docs/SUSU_PROJECT_SPEC.md`](../docs/SUSU_PROJECT_SPEC.md),
-Section 4). Mirrors on-chain Soroban contract events into Supabase/Postgres
-for fast reads and realtime push to the frontend. **Writes only from the
-indexer**, using the Supabase service-role key — the frontend reads via the
-Supabase client directly (and subscribes to Supabase Realtime for live
-updates), never through this backend's REST endpoints for writes.
+NestJS API that mirrors the Susu contracts' on-chain state into Postgres for
+fast reads. The Soroban contracts are the source of truth: this service holds
+no funds and makes no decisions. See the [root README](../README.md) and the
+[contracts README](../contracts/README.md).
 
-## What's here
+## Status
 
-- `src/supabase/` — global module exposing a `SupabaseClient` under the
-  `SUPABASE_CLIENT` token (service-role key).
-- `src/indexer/` — `IndexerService` polls Soroban RPC `getEvents` every 10s
-  (`@nestjs/schedule`) for the contract's events and upserts rows into
-  Supabase. Tracks progress in the `indexer_state` table so it resumes
-  instead of rescanning from genesis.
-- `src/groups/` — read-only REST endpoints: `GET /groups`, `GET /groups/:id`,
-  `GET /groups/:id/activity`, `GET /members/:address`.
-- `supabase/migrations/0001_init.sql` — the schema.
+- **Done:** Prisma schema and first migration, repository layer, config
+  validation at startup, and the read API below.
+- **Not yet:** the indexer that fills the tables from chain events
+  (`feat/backend-indexer-factory`), wallet sign-in and guards
+  (`feat/backend-wallet-auth`), rate limiting, uploads and live updates
+  (`feat/backend-groups-api`), and Docker/Render deployment
+  (`chore/backend-docker-render`). Until the indexer lands, the tables stay
+  empty on a fresh database.
+
+## Architecture
+
+Layered so that each layer depends only on the abstractions below it:
+
+```
+HTTP controllers (src/groups, src/members)       validate input with zod schemas
+        │
+Services (GroupsService, MembersService)        business logic, no Prisma
+        │  depend on
+Repository interfaces (src/repositories)         abstract classes, used as DI tokens
+        ▲  implemented by
+Prisma repositories (src/persistence/prisma)     the only code that touches Prisma
+        │
+PrismaService (src/prisma)  ──▶  Postgres (Supabase in production)
+```
+
+- **`src/domain/`**: plain TypeScript types (`Circle`, `Member`, `Cycle`,
+  `Contribution`, `ChainEvent`, `User`, `IndexerCursor`). Token amounts are
+  decimal strings, because the contracts use i128.
+- **`src/repositories/`**: one abstract class per aggregate. Services inject
+  these, never `PrismaService`.
+- **`src/persistence/`**: `PersistenceModule` binds each interface to its
+  Prisma implementation. Tests bind in-memory fakes instead
+  (`test/support/in-memory.repositories.ts`).
+- **`src/config/`**: the zod schema for environment variables, checked at
+  startup through `@nestjs/config`.
+- **`src/common/validation/`**: shared zod schemas for Stellar addresses and
+  pagination.
+- **`src/generated/prisma/`**: the generated Prisma Client. Not committed:
+  `npm install` regenerates it (`postinstall`), or run `npm run prisma:generate`.
+
+## API
+
+All read-only. Circles are identified by their group contract address (C...),
+wallets by their account address (G...). Invalid addresses get a 400.
+
+| Route | Returns |
+|---|---|
+| `GET /groups?limit=&offset=` | Circles, newest first (`limit` 1–100, default 20) |
+| `GET /groups/:address` | One circle with its members (rotation order) and cycles |
+| `GET /groups/:address/activity?limit=` | The circle's contract events, newest first (default 50) |
+| `GET /members/:address` | A wallet's profile, the circles it belongs to (with its standing in each), and the circles it created |
+
+## Database
+
+Prisma owns the schema. **Every table change goes through a migration** in
+`prisma/migrations`. Never edit tables by hand in the Supabase dashboard.
+
+Tables: `users`, `circles`, `members`, `cycles`, `contributions`,
+`chain_events` (append-only event log, unique on contract + ledger + tx +
+event index, so re-indexing is a no-op) and `indexer_cursors`.
+
+Two connection strings:
+
+| Variable | Used by | Supabase | Local Postgres |
+|---|---|---|---|
+| `DATABASE_URL` | The app at runtime | Pooled connection (pgbouncer, port **6543**, `?pgbouncer=true`) | `postgresql://USER:PASSWORD@localhost:5432/DATABASE?schema=public` |
+| `DIRECT_URL` | The Prisma CLI (migrations) | Direct connection (port **5432**) | Same as `DATABASE_URL` |
+
+Migrations need the direct connection, because the pooler doesn't support
+the session features `prisma migrate` relies on. `prisma7.config.ts` points
+the CLI at `DIRECT_URL`.
+
+### Local Postgres
+
+Any Postgres 14+ works. Create a user that can create databases (Prisma's
+`migrate dev` uses a temporary "shadow" database to check for drift):
+
+```sql
+CREATE USER susu_user WITH PASSWORD 'choose-a-password';
+ALTER ROLE susu_user CREATEDB;
+CREATE DATABASE susu_db OWNER susu_user;
+```
+
+Then set both URLs in `.env` to
+`postgresql://susu_user:choose-a-password@localhost:5432/susu_db?schema=public`
+and apply the migrations:
+
+```bash
+npm run prisma:migrate     # prisma migrate dev: applies migrations, checks for drift
+```
+
+Or run Postgres in Docker:
+
+```bash
+docker run -d --name susu-postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=susu -p 5432:5432 postgres:17-alpine
+```
+
+### Supabase
+
+1. Create a project at [supabase.com](https://supabase.com).
+2. Copy the pooled (6543) and direct (5432) connection strings from
+   Settings → Database into `DATABASE_URL` and `DIRECT_URL`.
+3. Apply the migrations:
+
+   ```bash
+   npm run prisma:deploy      # prisma migrate deploy: applies pending migrations only
+   ```
+
+### Changing the schema
+
+1. Edit `prisma/schema.prisma`.
+2. `npm run prisma:migrate -- --name describe_the_change` creates a new
+   migration and applies it locally.
+3. Commit the schema and the new `prisma/migrations/<timestamp>_<name>/`
+   folder together.
 
 ## How to run
 
-1. **Create the Supabase project and apply the schema** (you handle
-   deployment — see the project spec, Section 7):
-   - Create a project at [supabase.com](https://supabase.com).
-   - Apply `supabase/migrations/0001_init.sql` via the SQL editor, or with
-     the Supabase CLI: `supabase db push` (after `supabase link`).
-   - Copy the project URL and the **service_role** key from
-     Settings → API.
-
-2. **Deploy the Soroban contract to testnet** (see
-   `contracts/README.md`) and note the factory contract ID.
-
-3. **Configure env vars**:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   Fill in `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SOROBAN_RPC_URL`
-   (testnet: `https://soroban-testnet.stellar.org`), and `CONTRACT_ID`.
-
-4. **Install and run**:
-
-   ```bash
-   npm install
-   npm run start:dev
-   ```
-
-   The server listens on `http://localhost:3000` (override with `PORT`).
-   The indexer starts polling immediately; watch its logs for
-   `Indexer poll failed` if events aren't showing up (usually a wrong
-   `CONTRACT_ID` or RPC URL).
-
-## Testing
-
 ```bash
-npm test        # unit tests (Vitest)
-npm run test:e2e
-npm run lint
-npm run build    # tsc / nest build — also a good compile sanity check
+cd backend
+cp .env.example .env    # then fill in, see Database above
+npm install             # also generates the Prisma Client
+npm run prisma:migrate  # local; use prisma:deploy for Supabase
+npm run start:dev
 ```
 
-## Notes / known limitations (MVP scope)
+Listens on `PORT` (default 3000).
 
-- Soroban RPC event retention is limited (commonly ~7 days / the ledger
-  retention window configured by the RPC provider) — this indexer is for
-  live/ongoing indexing during the demo, not historical backfill from
-  contract genesis.
-- The indexer is a single scheduled task, not a queue — it assumes one
-  running instance. Running two instances concurrently would double-process
-  events (upserts are idempotent per the unique constraints in the schema,
-  but `activity_feed` inserts and the ledger cursor advance are not
-  safe across concurrent runners).
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run start:dev` | Run with reload |
+| `npm run build` / `npm run start:prod` | Build to `dist/` and run it |
+| `npm test` | Unit tests (in-memory fakes, no database) |
+| `npm run test:e2e` | HTTP tests through the real controllers and services, with in-memory repositories (no database) |
+| `npm run test:integration` | The Prisma repositories against the database in `DATABASE_URL`. Creates rows with random addresses and deletes them afterwards. Not run in CI |
+| `npm run lint` / `npm run format:check` | oxlint and Prettier |
+| `npm run prisma:generate` | Regenerate the Prisma Client |
+| `npm run prisma:migrate` | `prisma migrate dev` (local) |
+| `npm run prisma:deploy` | `prisma migrate deploy` (Supabase / production) |
+
+CI runs lint, format check, unit tests, e2e tests and the build, with no
+database.
+
+## Environment variables
+
+Validated at startup by `src/config/env.schema.ts`. See `.env.example`.
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `DATABASE_URL` | Yes | | Runtime Postgres connection (pooled on Supabase) |
+| `DIRECT_URL` | For migrations | | Direct Postgres connection, used by the Prisma CLI |
+| `PORT` | No | `3000` | HTTP port |
+| `NODE_ENV` | No | `development` | `development`, `production` or `test` |
