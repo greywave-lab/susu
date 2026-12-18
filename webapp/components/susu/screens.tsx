@@ -15,22 +15,24 @@ import {
   Clock3,
   Coins,
   Copy,
-  ExternalLink,
   Gift,
   ShieldCheck,
   Sparkles,
   Users,
   Wallet,
 } from 'lucide-react';
+import { AppShell } from '@/components/layout/app-shell';
+import { ActivityFeed } from '@/components/susu/activity-feed';
+import { ErrorState, LoadingState } from '@/components/susu/states';
+import { useCircleActivity, useMyActivity } from '@/hooks/use-activity';
+import { useCircle, useMyCircles } from '@/hooks/use-circles';
+import { sampleMembers } from '@/lib/sample-data';
 import {
-  AppShell,
   AvatarStack,
   BackLink,
   ContributionSheet,
   CopyAddress,
   GroupCard,
-  groups,
-  members,
   PageNotice,
   SectionHeading,
   VerifyLink,
@@ -61,7 +63,7 @@ export function LandingScreen() {
           </div>
           <div className="hero-proof">
             <div className="proof-avatars">
-              {members.slice(0, 4).map((m) => (
+              {sampleMembers.slice(0, 4).map((m) => (
                 <span key={m.initials} className={`avatar ${m.color}`}>
                   {m.initials}
                 </span>
@@ -141,6 +143,7 @@ export function LandingScreen() {
 
 export function GroupsScreen() {
   const [joinId, setJoinId] = useState('');
+  const circles = useMyCircles();
   return (
     <AppShell>
       <div className="page-wrap">
@@ -194,7 +197,7 @@ export function GroupsScreen() {
         <div className="list-heading">
           <div>
             <h2>
-              Your circles <span>3</span>
+              Your circles <span>{circles.data?.length ?? 0}</span>
             </h2>
             <p>Keep showing up for each other.</p>
           </div>
@@ -202,11 +205,15 @@ export function GroupsScreen() {
             All circles <ChevronDown size={15} />
           </button>
         </div>
-        <div className="group-grid">
-          {groups.map((g) => (
-            <GroupCard key={g.id} group={g} />
-          ))}
-        </div>
+        {circles.status === 'loading' && <LoadingState label="Loading your circles…" />}
+        {circles.status === 'error' && <ErrorState message="We couldn't load your circles." />}
+        {circles.status === 'success' && (
+          <div className="group-grid">
+            {circles.data.map((g) => (
+              <GroupCard key={g.id} group={g} />
+            ))}
+          </div>
+        )}
         <div className="join-strip">
           <div className="join-copy">
             <div className="join-symbol">
@@ -340,44 +347,25 @@ export function CreateGroupScreen() {
 
 export function GroupDetailScreen({ id }: { id: string }) {
   const [contribute, setContribute] = useState(false);
-  const [verify, setVerify] = useState<number | null>(null);
   const [paid, setPaid] = useState(false);
-  const group = groups.find((g) => g.id === id) || groups[0];
-  const recipient = members[2];
-  const entries = [
-    {
-      icon: <ArrowDownLeft size={16} />,
-      tone: 'terra',
-      title: 'Amara contributed',
-      detail: '50 XLM received',
-      time: 'Today, 10:42 AM',
-      chain: 'GDT...4JQ · 1,204,882',
-    },
-    {
-      icon: <Gift size={16} />,
-      tone: 'gold',
-      title: 'Payout released to Kofi',
-      detail: '250 XLM · Cycle 3',
-      time: 'Yesterday, 4:16 PM',
-      chain: 'GDT...8LM · 1,204,109',
-    },
-    {
-      icon: <ArrowDownLeft size={16} />,
-      tone: 'indigo',
-      title: 'Zuri contributed',
-      detail: '50 XLM received',
-      time: 'Yesterday, 11:08 AM',
-      chain: 'GDT...0PQ · 1,203,984',
-    },
-    {
-      icon: <ShieldCheck size={16} />,
-      tone: 'muted',
-      title: 'Cycle 3 completed',
-      detail: 'All 6 members contributed',
-      time: 'Jun 10, 9:30 AM',
-      chain: 'GDT...1XR · 1,202,770',
-    },
-  ];
+  const circle = useCircle(id);
+  const activity = useCircleActivity(id);
+  const recipient = sampleMembers[2];
+  if (circle.status === 'loading') {
+    return (
+      <AppShell>
+        <LoadingState label="Loading circle…" />
+      </AppShell>
+    );
+  }
+  if (circle.status === 'error' || !circle.data) {
+    return (
+      <AppShell>
+        <ErrorState message="We couldn't find that circle." />
+      </AppShell>
+    );
+  }
+  const group = circle.data;
   return (
     <AppShell>
       <div className="page-wrap detail-page">
@@ -419,7 +407,7 @@ export function GroupDetailScreen({ id }: { id: string }) {
                 <strong>{recipient.name}</strong>
                 <span className="recipient-sub">receives the pot</span>
               </div>
-              {members.slice(0, 6).map((m, i) => {
+              {sampleMembers.slice(0, 6).map((m, i) => {
                 const angles = [-90, -30, 30, 90, 150, 210];
                 const rad = (angles[i] * Math.PI) / 180;
                 const x = 50 + 42 * Math.cos(rad);
@@ -506,39 +494,12 @@ export function GroupDetailScreen({ id }: { id: string }) {
               All activity <ChevronDown size={15} />
             </button>
           </div>
-          <div className="activity-feed">
-            {entries.map((entry, i) => (
-              <article className="activity-entry" key={entry.title + i}>
-                <div className={`activity-icon tone-${entry.tone}`}>{entry.icon}</div>
-                <div className="activity-copy">
-                  <strong>{entry.title}</strong>
-                  <span>{entry.detail}</span>
-                </div>
-                <time>{entry.time}</time>
-                <button
-                  className="verify-toggle"
-                  onClick={() => setVerify(verify === i ? null : i)}
-                  aria-expanded={verify === i}
-                >
-                  Verify on-chain <ChevronDown size={14} />
-                </button>
-                {verify === i && (
-                  <div className="inline-verify">
-                    <span>
-                      Transaction <code>{entry.chain.split(' · ')[0]}</code>
-                    </span>
-                    <span>
-                      Ledger <code>{entry.chain.split(' · ')[1]}</code>
-                    </span>
-                    <a href="#chain" onClick={(e) => e.preventDefault()}>
-                      Open explorer <ExternalLink size={12} />
-                    </a>
-                  </div>
-                )}
-              </article>
-            ))}
-          </div>
-          <Link className="activity-more" href="#activity">
+          {activity.status === 'success' ? (
+            <ActivityFeed entries={activity.data} />
+          ) : (
+            <LoadingState label="Loading activity…" />
+          )}
+          <Link className="activity-more" href="/activity">
             View all activity <ArrowRight size={15} />
           </Link>
         </section>
@@ -554,8 +515,23 @@ export function GroupDetailScreen({ id }: { id: string }) {
 }
 
 export function JoinGroupScreen({ id }: { id: string }) {
-  const group = groups.find((g) => g.id === id) || groups[0];
+  const circle = useCircle(id);
   const [joined, setJoined] = useState(false);
+  if (circle.status === 'loading') {
+    return (
+      <AppShell>
+        <LoadingState label="Loading invite…" />
+      </AppShell>
+    );
+  }
+  if (circle.status === 'error' || !circle.data) {
+    return (
+      <AppShell>
+        <ErrorState message="We couldn't find that circle." />
+      </AppShell>
+    );
+  }
+  const group = circle.data;
   return (
     <AppShell>
       <div className="page-wrap join-page">
@@ -589,7 +565,7 @@ export function JoinGroupScreen({ id }: { id: string }) {
           <div className="join-summary-stats">
             <div>
               <span className="eyebrow">CONTRIBUTION</span>
-              <strong>{group.amount}</strong>
+              <strong>{group.amountLabel}</strong>
               <small>per cycle</small>
             </div>
             <div>
@@ -606,9 +582,9 @@ export function JoinGroupScreen({ id }: { id: string }) {
             </div>
           </div>
           <div className="join-avatar-line">
-            <AvatarStack count={group.members} />
+            <AvatarStack count={group.memberCount} />
             <span>
-              You&apos;ll join <b>{group.members} members</b> saving toward a shared goal.
+              You&apos;ll join <b>{group.memberCount} members</b> saving toward a shared goal.
             </span>
           </div>
         </div>
@@ -646,6 +622,7 @@ export function JoinGroupScreen({ id }: { id: string }) {
 }
 
 export function ProfileScreen() {
+  const circles = useMyCircles();
   return (
     <AppShell>
       <div className="page-wrap profile-page">
@@ -713,7 +690,7 @@ export function ProfileScreen() {
           <div>
             <span className="eyebrow">YOUR COMMITMENTS</span>
             <h2>
-              Circles you&apos;re in <span>3</span>
+              Circles you&apos;re in <span>{circles.data?.length ?? 0}</span>
             </h2>
           </div>
           <Link className="text-link" href="/groups">
@@ -721,15 +698,15 @@ export function ProfileScreen() {
           </Link>
         </div>
         <div className="profile-group-list">
-          {groups.map((g, i) => (
+          {(circles.data ?? []).map((g, i) => (
             <Link href={`/groups/${g.id}`} key={g.id} className="profile-group">
-              <span className={`group-symbol symbol-${g.colors}`}>
+              <span className={`group-symbol symbol-${g.color}`}>
                 <Users size={17} />
               </span>
               <span className="profile-group-copy">
                 <strong>{g.name}</strong>
                 <small>
-                  {g.amount} ·{' '}
+                  {g.amountLabel} ·{' '}
                   {i === 0
                     ? '4 cycles completed'
                     : i === 1
@@ -750,6 +727,26 @@ export function ProfileScreen() {
             Your reputation is based on completed cycles without penalties, not how much you save.
           </span>
         </div>
+      </div>
+    </AppShell>
+  );
+}
+
+export function ActivityScreen() {
+  const activity = useMyActivity();
+  return (
+    <AppShell>
+      <div className="page-wrap activity-page">
+        <SectionHeading
+          eyebrow="THE CIRCLE, IN MOTION"
+          title="Activity"
+          description="Every contribution and payout across your circles, verifiable on-chain."
+        />
+        <section className="activity-section">
+          {activity.status === 'loading' && <LoadingState label="Loading activity…" />}
+          {activity.status === 'error' && <ErrorState message="We couldn't load activity." />}
+          {activity.status === 'success' && <ActivityFeed entries={activity.data} />}
+        </section>
       </div>
     </AppShell>
   );
