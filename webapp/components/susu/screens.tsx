@@ -416,7 +416,7 @@ export function GroupDetailScreen({ id }: { id: string }) {
                   <div
                     key={m.initials}
                     className={`wheel-member ${i === 2 ? 'is-recipient' : ''}`}
-                    style={{ left: `${x}%`, top: `${y}%` }}
+                    style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * -0.65}s` }}
                   >
                     <span className={`avatar ${m.color}`}>{m.initials}</span>
                     <small>{m.name}</small>
@@ -663,14 +663,7 @@ export function ProfileScreen() {
             </div>
           </div>
           <div className="reputation-medal">
-            <div className="medal-ribbon">
-              <i />
-              <i />
-            </div>
-            <div className="medal-face">
-              <div className="medal-star">✦</div>
-              <span>TRUSTED</span>
-            </div>
+            <img src="/badge.svg" alt="" className="medal-badge-img" />
             <strong>Silver</strong>
             <small>Circle keeper</small>
           </div>
