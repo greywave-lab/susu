@@ -59,7 +59,7 @@ test.describe('mobile', () => {
       )
       .toBe(true);
 
-    const footer = await page.locator('footer.footer').boundingBox();
+    const footer = await page.locator('footer.site-footer').boundingBox();
     const bar = await page.getByRole('navigation', { name: 'Primary' }).boundingBox();
     expect(footer && bar).toBeTruthy();
     expect(footer!.y + footer!.height).toBeLessThanOrEqual(bar!.y + 1);
