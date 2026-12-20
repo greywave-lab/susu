@@ -45,13 +45,5 @@
     "tailwindcss": "^4.3.3",
     "typescript": "5.7.3",
     "vitest": "^5.1.2"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "@reown/appkit",
-      "bufferutil",
-      "secp256k1",
-      "utf-8-validate"
-    ]
   }
 }
