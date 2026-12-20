@@ -12,7 +12,12 @@ for the project overview.
   is deployed.
 - Wallet connection (Freighter and LOBSTR, via `@creit.tech/stellar-wallets-kit`)
   is wired up: the header button opens the wallet picker and shows the
-  connected address.
+  connected address. On a desktop browser this talks to the Freighter/LOBSTR
+  extension directly; on mobile, where there's no extension, set
+  `NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID` (free at
+  [cloud.reown.com](https://cloud.reown.com)) so it can deep-link into an
+  already-installed wallet app over WalletConnect instead of sending the user
+  to the wallet's download page.
 - Contract writes (create, join, contribute, settle) have an interface and a
   mock implementation. The real one, using the connected wallet to sign and
   the generated contract clients, comes in `feat/frontend-group-flows`.

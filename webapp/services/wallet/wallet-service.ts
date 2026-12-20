@@ -4,6 +4,12 @@
  * modal, so this module only needs to initialize it once, open that modal,
  * and expose the connected address. Client-only: every export here touches
  * `window`, so call these only from 'use client' code, never during SSR.
+ *
+ * Freighter and LOBSTR's own modules only detect their desktop browser
+ * extension (there's no extension on a phone), so on mobile they fall back
+ * to the wallet's download page. WalletConnect is what actually lets a
+ * mobile browser deep-link into an already-installed wallet app, which is
+ * why it's included whenever a project ID is configured.
  */
 
 export interface WalletAccount {
@@ -32,8 +38,27 @@ async function loadKit() {
         import('@creit.tech/stellar-wallets-kit/modules/lobstr'),
       ]);
       const network = getStellarNetworkName();
+      const modules = [new VarialModule(), new LobstrModule()];
+
+      const walletConnectProjectId = process.env.NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID?.trim();
+      if (walletConnectProjectId) {
+        const { WalletConnectModule } =
+          await import('@creit.tech/stellar-wallets-kit/modules/wallet-connect');
+        modules.push(
+          new WalletConnectModule({
+            projectId: walletConnectProjectId,
+            metadata: {
+              name: 'Susu',
+              description: 'A trustless rotating savings circle on Stellar.',
+              url: window.location.origin,
+              icons: [`${window.location.origin}/icon.svg`],
+            },
+          }),
+        );
+      }
+
       kit.StellarWalletsKit.init({
-        modules: [new VarialModule(), new LobstrModule()],
+        modules,
         network:
           network === 'public'
             ? kit.Networks.PUBLIC
