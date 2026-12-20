@@ -42,9 +42,8 @@ async function loadKit() {
 
       const walletConnectProjectId = process.env.NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID?.trim();
       if (walletConnectProjectId) {
-        const { WalletConnectModule } = await import(
-          '@creit.tech/stellar-wallets-kit/modules/wallet-connect'
-        );
+        const { WalletConnectModule } =
+          await import('@creit.tech/stellar-wallets-kit/modules/wallet-connect');
         modules.push(
           new WalletConnectModule({
             projectId: walletConnectProjectId,
