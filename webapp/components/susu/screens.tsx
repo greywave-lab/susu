@@ -56,6 +56,9 @@ export function LandingScreen() {
             <Link className="primary-button" href="/groups">
               Explore your circles <ArrowRight size={17} />
             </Link>
+            <a className="ghost-button" href="#how-it-works">
+              See how it works
+            </a>
             <span className="trusted-note">
               <ShieldCheck size={16} />
               Built on Stellar
@@ -135,6 +138,41 @@ export function LandingScreen() {
           <span>
             ONE CONTRIBUTION AT A TIME <ArrowDownLeft size={14} />
           </span>
+        </div>
+      </section>
+      <section className="how-it-works" id="how-it-works">
+        <div className="how-head">
+          <span className="eyebrow">HOW IT WORKS</span>
+          <h2>Saving together, made simple.</h2>
+          <p>Three steps, no middleman — just people, trust, and the chain to back it up.</p>
+        </div>
+        <div className="how-grid">
+          <div className="how-step">
+            <span className="how-icon indigo-soft">
+              <Users size={19} />
+            </span>
+            <span className="how-number">01</span>
+            <h3>Create or join a circle</h3>
+            <p>Start a circle with your people, or join one with an invite link or code.</p>
+          </div>
+          <div className="how-step">
+            <span className="how-icon terra-soft">
+              <Coins size={19} />
+            </span>
+            <span className="how-number">02</span>
+            <h3>Contribute each cycle</h3>
+            <p>
+              Everyone pays into the pot on schedule. Every contribution is verifiable on-chain.
+            </p>
+          </div>
+          <div className="how-step">
+            <span className="how-icon gold-soft">
+              <Gift size={19} />
+            </span>
+            <span className="how-number">03</span>
+            <h3>Take turns receiving the payout</h3>
+            <p>Each cycle, the pot rotates to a different member — automatically, trustlessly.</p>
+          </div>
         </div>
       </section>
     </AppShell>
@@ -416,7 +454,7 @@ export function GroupDetailScreen({ id }: { id: string }) {
                   <div
                     key={m.initials}
                     className={`wheel-member ${i === 2 ? 'is-recipient' : ''}`}
-                    style={{ left: `${x}%`, top: `${y}%` }}
+                    style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * -0.65}s` }}
                   >
                     <span className={`avatar ${m.color}`}>{m.initials}</span>
                     <small>{m.name}</small>
@@ -663,14 +701,7 @@ export function ProfileScreen() {
             </div>
           </div>
           <div className="reputation-medal">
-            <div className="medal-ribbon">
-              <i />
-              <i />
-            </div>
-            <div className="medal-face">
-              <div className="medal-star">✦</div>
-              <span>TRUSTED</span>
-            </div>
+            <img src="/badge.svg" alt="" className="medal-badge-img" />
             <strong>Silver</strong>
             <small>Circle keeper</small>
           </div>

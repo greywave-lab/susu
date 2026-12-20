@@ -1,19 +1,24 @@
 'use client';
 
-import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
-import { ArrowUpRight, Bell, Wallet } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Bell, Wallet } from 'lucide-react';
 import { BottomNav } from '@/components/layout/bottom-nav';
+import { SiteFooter } from '@/components/layout/footer';
 import { TopNav } from '@/components/layout/top-nav';
 import { Logo } from '@/components/susu/shared';
+import { shortenAddress, useWallet } from '@/components/providers/wallet-provider';
 
 /**
  * Page frame: header with the top nav (wide screens), page content, footer,
  * and the bottom tab bar (small screens).
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  // Placeholder until feat/frontend-wallet-session wires in Freighter.
-  const [connected, setConnected] = useState(false);
+  const wallet = useWallet();
+  const label = wallet.isConnecting
+    ? 'Connecting...'
+    : wallet.address
+      ? shortenAddress(wallet.address)
+      : 'Connect wallet';
   return (
     <div className="app-frame">
       <header className="topbar">
@@ -24,20 +29,19 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Bell size={18} />
             <i />
           </button>
-          <button className="wallet-button" onClick={() => setConnected(!connected)}>
+          <button
+            className="wallet-button"
+            disabled={wallet.isConnecting}
+            onClick={() => (wallet.address ? wallet.disconnect() : wallet.connect())}
+            title={wallet.error ?? undefined}
+          >
             <Wallet size={16} />
-            <span>{connected ? 'G...8K2' : 'Connect wallet'}</span>
+            <span>{label}</span>
           </button>
         </div>
       </header>
       <main>{children}</main>
-      <footer className="footer">
-        <Logo />
-        <span>Save together. Grow together.</span>
-        <Link href="/groups">
-          Your circles <ArrowUpRight size={14} />
-        </Link>
-      </footer>
+      <SiteFooter />
       <BottomNav />
     </div>
   );

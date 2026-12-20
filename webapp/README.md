@@ -6,16 +6,16 @@ for the project overview.
 
 ## Status
 
-The screens are a v0-generated UI on a tested foundation:
-
 - Screens read data through services and hooks, not hardcoded arrays. By
   default the services serve sample data (`lib/sample-data.ts`). Switching
   `NEXT_PUBLIC_DATA_SOURCE` to `api` makes them read from the backend once it
   is deployed.
+- Wallet connection (Freighter and LOBSTR, via `@creit.tech/stellar-wallets-kit`)
+  is wired up: the header button opens the wallet picker and shows the
+  connected address.
 - Contract writes (create, join, contribute, settle) have an interface and a
-  mock implementation. The real one, using Freighter and the generated contract
-  clients, comes in `feat/frontend-group-flows`.
-- Wallet connection is still a placeholder button.
+  mock implementation. The real one, using the connected wallet to sign and
+  the generated contract clients, comes in `feat/frontend-group-flows`.
 
 ## Requirements
 

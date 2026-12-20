@@ -47,7 +47,7 @@ describe('nav items', () => {
     expect(profile.icon).not.toBe(item('/').icon);
   });
 
-  it('links the top bar to circles, activity and profile', () => {
-    expect(topNavItems.map((i) => i.href)).toEqual(['/groups', '/activity', '/profile']);
+  it('links the top bar to home, circles, activity and profile', () => {
+    expect(topNavItems.map((i) => i.href)).toEqual(['/', '/groups', '/activity', '/profile']);
   });
 });

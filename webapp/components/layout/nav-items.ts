@@ -23,6 +23,7 @@ export const bottomNavItems: NavItem[] = [
 
 /** The top bar on wider screens. */
 export const topNavItems: NavItem[] = [
+  { href: '/', label: 'Home', icon: Home, match: 'exact' },
   { href: '/groups', label: 'My circles', icon: Users, match: 'prefix' },
   { href: '/activity', label: 'Activity', icon: Activity, match: 'prefix' },
   { href: '/profile', label: 'My profile', icon: UserRound, match: 'prefix' },

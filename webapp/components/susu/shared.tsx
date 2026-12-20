@@ -21,7 +21,17 @@ import { sampleMembers } from '@/lib/sample-data';
 export function Logo({ inverse = false }: { inverse?: boolean }) {
   return (
     <Link href="/" className={`brand ${inverse ? 'brand-inverse' : ''}`} aria-label="Susu home">
-      <span className="brand-mark">s</span>
+      <span className="brand-mark">
+        <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <path
+            d="M40 22C40 22 32 16 24 18C16 20 15 25 23 27.5C31 30 36 29 37 34C38 39 33 44 25 44C18 44 14 40 14 40"
+            stroke="currentColor"
+            strokeWidth="7.5"
+            strokeLinecap="round"
+            fill="none"
+          />
+        </svg>
+      </span>
       <span>susu</span>
     </Link>
   );

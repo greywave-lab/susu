@@ -150,12 +150,12 @@ WebSockets in Nest. Nest's job is indexing + REST reads only.
 
 ## 5. Frontend — build approach
 
-**The UI has already been built via v0** (generated from `SUSU_V0_PROMPT.md`) — it's
+**The UI has already been scaffolded** — it's
 a visual scaffold with mock data and no wallet/backend logic yet, covering all the
 routes below. Claude Code's job on the frontend is **integration, not fresh UI
-design**: take the existing v0-generated scaffold (already in the project folder)
+design**: take the existing scaffold (already in the project folder)
 and wire in real contract calls (via the trait interface), Supabase reads/realtime
-subscriptions, and wallet connection state. Treat the v0 output's visuals/layout as
+subscriptions, and wallet connection state. Treat the scaffold's visuals/layout as
 final unless something structurally needs to change to support real data — flag
 those cases rather than silently rebuilding screens from scratch.
 
