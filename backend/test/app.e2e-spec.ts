@@ -1,36 +1,24 @@
-import { Global, type INestApplication, Module } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { configureApp } from '../src/app.setup.js';
-import { GroupsModule } from '../src/groups/groups.module.js';
-import { MembersModule } from '../src/members/members.module.js';
 import { aChainEvent, aCircle, accountAddress, aMember } from './support/builders.js';
-import { inMemoryRepositories } from './support/in-memory.repositories.js';
+import type { inMemoryRepositories } from './support/in-memory.repositories.js';
+import { createTestApp, type TestApp } from './support/test-app.js';
 
-// The HTTP API end to end, with the repositories bound to in-memory fakes
-// instead of Prisma, so no database is needed.
+// The public read API end to end, with the repositories bound to in-memory
+// fakes instead of Prisma, so no database is needed.
 describe('HTTP API (e2e)', () => {
+  let testApp: TestApp;
   let app: INestApplication<App>;
   let repos: ReturnType<typeof inMemoryRepositories>;
 
   beforeEach(async () => {
-    repos = inMemoryRepositories();
-
-    @Global()
-    @Module({ providers: repos.providers, exports: repos.providers.map((p) => p.provide) })
-    class InMemoryPersistenceModule {}
-
-    const moduleRef = await Test.createTestingModule({
-      imports: [InMemoryPersistenceModule, GroupsModule, MembersModule],
-    }).compile();
-
-    app = configureApp(moduleRef.createNestApplication()) as INestApplication<App>;
-    await app.init();
+    testApp = await createTestApp();
+    ({ app, repos } = testApp);
   });
 
   afterEach(async () => {
-    await app.close();
+    await testApp.close();
   });
 
   describe('GET /groups', () => {
