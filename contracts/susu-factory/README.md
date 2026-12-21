@@ -19,6 +19,34 @@ Defined in [`src/interface.rs`](src/interface.rs) as the
 | `is_group(group)`, `group(group)` | Anyone | Checks whether an address is a circle from this factory, and returns its record |
 | `initiator_group_count(initiator)`, `initiator_groups(initiator, start, limit)` | Anyone | Lists an initiator's circles, oldest first, at most 50 per page |
 
+## Creating a circle
+
+`create_group(initiator, config)`:
+
+1. Requires the initiator's signature, fails with `Paused` while paused, and
+   with `InvalidConfig` before deploying anything if the config breaks a limit.
+2. Derives the salt as `sha256(initiator XDR || n)`, where `n` is how many
+   circles the initiator has created so far. Every creation gets a unique
+   address without a global counter, and the address can be predicted in
+   advance.
+3. Deploys `susu-group` from the stored code hash, passing
+   `(factory, initiator, config)` to its constructor.
+4. Records a `GroupRecord`, appends the circle to the initiator's index, and
+   publishes `group_created`.
+
+### Authorization during deployment
+
+The group constructor calls `factory.require_auth()`, so a circle can't claim
+to come from a factory that didn't deploy it. The host doesn't treat the
+deploying contract as having signed a constructor it runs, so the factory
+calls `authorize_as_current_contract` for exactly one call: the
+`__constructor` of the address it's about to create, with exactly those
+arguments. Nothing else is authorized on the factory's behalf.
+
+The constructor also transfers the initiator's stake. The initiator's single
+signature on `create_group` covers that transfer, because it's part of the
+same authorized call tree. Wallets see it when they simulate the transaction.
+
 ## Roles
 
 Defined in [`src/access.rs`](src/access.rs):
@@ -72,9 +100,11 @@ Circles are identified by their contract address instead.
 
 ## Test
 
+The `create_group` and `lifecycle` tests upload the built group contract and
+deploy real circles through the factory, so build the group wasm first:
+
 ```bash
 cd contracts
-cargo build -p susu-group --release --target wasm32v1-none   # create_group tests deploy it
-cargo test -p susu-factory                # passing tests
-cargo test -p susu-factory -- --ignored   # the spec for feat/factory-contract
+cargo build -p susu-group --release --target wasm32v1-none   # the tests deploy it
+cargo test -p susu-factory
 ```
