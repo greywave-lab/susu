@@ -46,6 +46,8 @@
 html {
   min-height: 100%;
   background: var(--background);
+  /* Keep anchored sections clear of the sticky header. */
+  scroll-padding-top: 88px;
 }
 body {
   min-height: 100vh;
@@ -73,6 +75,17 @@ button {
 .app-frame {
   min-height: 100vh;
 }
+/* Sticky, full-width header. Layered above page content (z-index 1-2) and
+   below the contribute sheet (20) and the wallet kit's own modal. */
+.site-header {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  border-bottom: 1px solid rgba(41, 57, 87, 0.08);
+  background: rgba(248, 247, 244, 0.97);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
 .topbar {
   height: 76px;
   max-width: 1240px;
@@ -81,7 +94,6 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid rgba(41, 57, 87, 0.08);
 }
 .brand {
   display: inline-flex;
@@ -2691,6 +2703,9 @@ main {
   }
 }
 @media (max-width: 760px) {
+  html {
+    scroll-padding-top: 76px;
+  }
   .topbar {
     height: 64px;
     padding: 0 17px;
