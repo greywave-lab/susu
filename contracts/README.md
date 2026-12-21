@@ -85,11 +85,11 @@ The branch that implements a feature removes its `#[ignore]` markers.
 
 Current state:
 
-- **Implemented:** the whole `susu-group` contract (joining, leaving, starting,
-  contributions, settling cycles, slashing and completion), config validation,
-  and the factory's constructor, storage, access control and reads.
-- **Specified, not implemented:** factory admin actions and `create_group`
-  (`feat/factory-contract`).
+- **Implemented:** both contracts. `susu-group`: joining, leaving, starting,
+  contributions, settling cycles, slashing and completion. `susu-factory`:
+  deploying circles, the registry, and the admin actions. A factory test runs a
+  full rotation through a circle the factory deployed.
+- **Specified, not implemented:** nothing. No tests are ignored.
 
 ## Deploying
 
