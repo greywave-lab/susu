@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module.js';
+import { AuthChallengeRepository } from '../repositories/auth-challenge.repository.js';
 import { ChainEventRepository } from '../repositories/chain-event.repository.js';
 import { CircleRepository } from '../repositories/circle.repository.js';
 import { ContributionRepository } from '../repositories/contribution.repository.js';
@@ -7,6 +8,7 @@ import { CycleRepository } from '../repositories/cycle.repository.js';
 import { IndexerCursorRepository } from '../repositories/indexer-cursor.repository.js';
 import { MemberRepository } from '../repositories/member.repository.js';
 import { UserRepository } from '../repositories/user.repository.js';
+import { PrismaAuthChallengeRepository } from './prisma/prisma-auth-challenge.repository.js';
 import { PrismaChainEventRepository } from './prisma/prisma-chain-event.repository.js';
 import { PrismaCircleRepository } from './prisma/prisma-circle.repository.js';
 import { PrismaContributionRepository } from './prisma/prisma-contribution.repository.js';
@@ -31,6 +33,7 @@ import { PrismaUserRepository } from './prisma/prisma-user.repository.js';
     { provide: ChainEventRepository, useClass: PrismaChainEventRepository },
     { provide: UserRepository, useClass: PrismaUserRepository },
     { provide: IndexerCursorRepository, useClass: PrismaIndexerCursorRepository },
+    { provide: AuthChallengeRepository, useClass: PrismaAuthChallengeRepository },
   ],
   exports: [
     CircleRepository,
@@ -40,6 +43,7 @@ import { PrismaUserRepository } from './prisma/prisma-user.repository.js';
     ChainEventRepository,
     UserRepository,
     IndexerCursorRepository,
+    AuthChallengeRepository,
   ],
 })
 export class PersistenceModule {}
