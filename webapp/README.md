@@ -59,7 +59,7 @@ All are public (sent to the browser). See [`.env.example`](.env.example).
 | `pnpm typecheck`    | Type-check everything, including tests                                   |
 | `pnpm test`         | Unit and component tests (Vitest + React Testing Library)                |
 | `pnpm test:watch`   | The same, re-running on change                                           |
-| `pnpm e2e`          | End-to-end tests (Playwright), on a desktop and a mobile viewport        |
+| `pnpm e2e`          | End-to-end tests (Playwright) at desktop, tablet and mobile widths       |
 | `pnpm format`       | Format with Prettier (rules in the root [`.prettierrc`](../.prettierrc)) |
 | `pnpm format:check` | Check formatting, as CI does                                             |
 
@@ -106,11 +106,37 @@ Mobile first:
   short labels: Home, Circles, Create (raised centre action), Activity,
   Profile. It pads itself with `env(safe-area-inset-bottom)` for notched phones,
   and the page reserves space so content is never hidden behind it.
-- **Wider screens:** text links in the header (My circles, Activity, My
+- **Wider screens:** text links in the header (Home, My circles, Activity, My
   profile). The bottom bar is hidden.
+- **Header:** sticky on every screen size, so the logo, nav and wallet button
+  stay at the top while the page scrolls. It spans the full width, layered
+  above page content and below dialogs and the wallet picker.
+  `scroll-padding-top` keeps sections scrolled into view clear of it.
 
 The current tab is marked with `aria-current="page"`. Items are configured in
 `components/layout/nav-items.ts`.
+
+## End-to-end tests
+
+Playwright runs every spec in three projects:
+
+| Project   | Viewport | Navigation               |
+| --------- | -------- | ------------------------ |
+| `desktop` | 1280×800 | Top nav                  |
+| `tablet`  | 820×1180 | Top nav (touch enabled)  |
+| `mobile`  | 390×844  | Bottom tab bar (Pixel 7) |
+
+`e2e/layout.spec.ts` checks every route at each width: the header stays at the
+top after scrolling, nothing scrolls sideways, and the right navigation shows.
+It also checks the wallet button, the contribute sheet, the join flow and the
+create form. Requests to other hosts are blocked, so no wallet extension or
+network access is needed.
+
+```bash
+pnpm exec playwright install chromium   # once
+pnpm e2e                                # all projects
+pnpm e2e --project=tablet               # one width
+```
 
 ## Routes
 
