@@ -1,3 +1,4 @@
+import type { AuthChallenge } from '../../src/domain/auth-challenge.js';
 import type { ChainEvent } from '../../src/domain/chain-event.js';
 import type { Circle } from '../../src/domain/circle.js';
 import type { Contribution } from '../../src/domain/contribution.js';
@@ -5,6 +6,7 @@ import type { Cycle } from '../../src/domain/cycle.js';
 import type { IndexerCursor } from '../../src/domain/indexer-cursor.js';
 import type { Member } from '../../src/domain/member.js';
 import type { User, UserProfile } from '../../src/domain/user.js';
+import { AuthChallengeRepository } from '../../src/repositories/auth-challenge.repository.js';
 import { ChainEventRepository } from '../../src/repositories/chain-event.repository.js';
 import {
   CircleRepository,
@@ -182,6 +184,35 @@ export class InMemoryIndexerCursorRepository extends IndexerCursorRepository {
   }
 }
 
+export class InMemoryAuthChallengeRepository extends AuthChallengeRepository {
+  readonly rows = new Map<string, AuthChallenge & { usedAt: Date | null }>();
+
+  create(challenge: AuthChallenge) {
+    this.rows.set(challenge.nonce, { ...challenge, usedAt: null });
+    return Promise.resolve();
+  }
+
+  consume(nonce: string, walletAddress: string, now: Date) {
+    const row = this.rows.get(nonce);
+    if (!row || row.walletAddress !== walletAddress || row.usedAt || row.expiresAt <= now) {
+      return Promise.resolve(false);
+    }
+    row.usedAt = now;
+    return Promise.resolve(true);
+  }
+
+  deleteExpired(now: Date) {
+    let count = 0;
+    for (const [nonce, row] of this.rows) {
+      if (row.expiresAt < now) {
+        this.rows.delete(nonce);
+        count++;
+      }
+    }
+    return Promise.resolve(count);
+  }
+}
+
 /** One of each fake, plus Nest providers that bind them to the interfaces. */
 export function inMemoryRepositories() {
   const repos = {
@@ -192,6 +223,7 @@ export function inMemoryRepositories() {
     events: new InMemoryChainEventRepository(),
     users: new InMemoryUserRepository(),
     cursors: new InMemoryIndexerCursorRepository(),
+    challenges: new InMemoryAuthChallengeRepository(),
   };
   const providers = [
     { provide: CircleRepository, useValue: repos.circles },
@@ -201,6 +233,7 @@ export function inMemoryRepositories() {
     { provide: ChainEventRepository, useValue: repos.events },
     { provide: UserRepository, useValue: repos.users },
     { provide: IndexerCursorRepository, useValue: repos.cursors },
+    { provide: AuthChallengeRepository, useValue: repos.challenges },
   ];
   return { ...repos, providers };
 }
