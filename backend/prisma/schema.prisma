@@ -171,3 +171,19 @@ model IndexerCursor {
 
   @@map("indexer_cursors")
 }
+
+/// A wallet sign-in challenge (SEP-10 style). Each nonce can be used once,
+/// before it expires, so a captured signed challenge can't be replayed.
+model AuthChallenge {
+  /// The random nonce inside the challenge transaction's manageData operation.
+  nonce         String    @id
+  /// Stellar account address (G...) the challenge was issued to.
+  walletAddress String    @map("wallet_address")
+  expiresAt     DateTime  @map("expires_at")
+  /// Set when the signed challenge is accepted. A used challenge is rejected.
+  usedAt        DateTime? @map("used_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([expiresAt])
+  @@map("auth_challenges")
+}
