@@ -1,0 +1,55 @@
+import { Global, type INestApplication, Module, type ModuleMetadata } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { App } from 'supertest/types.js';
+import { ApiModule } from '../../src/api.module.js';
+import { configureApp } from '../../src/app.setup.js';
+import { AppConfigModule } from '../../src/config/config.module.js';
+import { testEnv } from './auth.js';
+import { inMemoryRepositories } from './in-memory.repositories.js';
+
+export interface TestApp {
+  app: INestApplication<App>;
+  repos: ReturnType<typeof inMemoryRepositories>;
+  close: () => Promise<void>;
+}
+
+/**
+ * The whole HTTP API (routes, auth, rate limits) with the repositories bound
+ * to in-memory fakes, so no database is needed. `extra` adds test-only
+ * controllers or providers.
+ */
+export async function createTestApp(
+  extra: Pick<ModuleMetadata, 'controllers'> = {},
+): Promise<TestApp> {
+  for (const [key, value] of Object.entries(testEnv())) vi.stubEnv(key, value);
+
+  const repos = inMemoryRepositories();
+
+  @Global()
+  @Module({ providers: repos.providers, exports: repos.providers.map((p) => p.provide) })
+  class InMemoryPersistenceModule {}
+
+  @Module({ controllers: extra.controllers ?? [] })
+  class ExtrasModule {}
+
+  const moduleRef = await Test.createTestingModule({
+    imports: [
+      AppConfigModule.forRoot({ envFilePath: [] }),
+      InMemoryPersistenceModule,
+      ApiModule,
+      ExtrasModule,
+    ],
+  }).compile();
+
+  const app = configureApp(moduleRef.createNestApplication<INestApplication<App>>());
+  await app.init();
+
+  return {
+    app,
+    repos,
+    close: async () => {
+      await app.close();
+      vi.unstubAllEnvs();
+    },
+  };
+}
