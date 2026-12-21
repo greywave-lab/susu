@@ -12,13 +12,19 @@
 //! - [`storage`]: storage keys (`DataKey`) and typed accessors
 //! - [`events`]: every event the contract publishes
 //! - [`access`]: roles and authorization checks
+//! - [`registry`]: creating circles and recording them
+//! - [`deploy`]: deploying a circle's contract
+//! - [`admin`]: admin actions
 #![no_std]
 
 pub mod access;
+pub mod admin;
 pub mod contract;
+pub mod deploy;
 pub mod errors;
 pub mod events;
 pub mod interface;
+pub mod registry;
 pub mod storage;
 pub mod types;
 
