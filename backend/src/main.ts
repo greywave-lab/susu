@@ -5,11 +5,18 @@ import { configureApp } from './app.setup.js';
 import type { Env } from './config/env.schema.js';
 
 async function bootstrap() {
-  const app = configureApp(await NestFactory.create(AppModule));
-  // CORS stays open for now. It is locked down with the cookie session in
-  // feat/backend-wallet-auth.
-  app.enableCors();
+  const app = await NestFactory.create(AppModule);
   const config = app.get<ConfigService<Env, true>>(ConfigService);
+  configureApp(app, { trustProxy: config.get('TRUST_PROXY', { infer: true }) });
+
+  // The webapp calls the API through its own /api routes, so the session
+  // cookie is first-party and no CORS is needed. CORS_ORIGINS opens the API to
+  // specific browser origins, with credentials, when that's wanted.
+  const origins = config.get('CORS_ORIGINS', { infer: true });
+  if (origins.length > 0) {
+    app.enableCors({ origin: origins, credentials: true });
+  }
+
   await app.listen(config.get('PORT', { infer: true }));
 }
 await bootstrap();

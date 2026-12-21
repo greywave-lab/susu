@@ -7,23 +7,24 @@ no funds and makes no decisions. See the [root README](../README.md) and the
 
 ## Status
 
-- **Done:** Prisma schema and first migration, repository layer, config
-  validation at startup, and the read API below.
+- **Done:** Prisma schema and migrations, repository layer, config
+  validation at startup, the read API, wallet sign-in with a cookie session,
+  route guards, and rate limiting.
 - **Not yet:** the indexer that fills the tables from chain events
-  (`feat/backend-indexer-factory`), wallet sign-in and guards
-  (`feat/backend-wallet-auth`), rate limiting, uploads and live updates
+  (`feat/backend-indexer-factory`), uploads and live updates
   (`feat/backend-groups-api`), and Docker/Render deployment
-  (`chore/backend-docker-render`). Until the indexer lands, the tables stay
-  empty on a fresh database.
+  (`chore/backend-docker-render`). Until the indexer lands, the circle tables
+  stay empty on a fresh database.
 
 ## Architecture
 
 Layered so that each layer depends only on the abstractions below it:
 
 ```
-HTTP controllers (src/groups, src/members)       validate input with zod schemas
+HTTP controllers (src/auth, src/groups,          validate input with zod schemas,
+                  src/members)                  guards check the session
         │
-Services (GroupsService, MembersService)        business logic, no Prisma
+Services (AuthService, GroupsService, ...)        business logic, no Prisma
         │  depend on
 Repository interfaces (src/repositories)         abstract classes, used as DI tokens
         ▲  implemented by
@@ -40,6 +41,8 @@ PrismaService (src/prisma)  ──▶  Postgres (Supabase in production)
 - **`src/persistence/`**: `PersistenceModule` binds each interface to its
   Prisma implementation. Tests bind in-memory fakes instead
   (`test/support/in-memory.repositories.ts`).
+- **`src/auth/`**: wallet sign-in (challenge, verify, session JWT), the
+  session cookie, and the guards and decorators other modules use.
 - **`src/config/`**: the zod schema for environment variables, checked at
   startup through `@nestjs/config`.
 - **`src/common/validation/`**: shared zod schemas for Stellar addresses and
@@ -49,8 +52,10 @@ PrismaService (src/prisma)  ──▶  Postgres (Supabase in production)
 
 ## API
 
-All read-only. Circles are identified by their group contract address (C...),
-wallets by their account address (G...). Invalid addresses get a 400.
+Circles are identified by their group contract address (C...), wallets by
+their account address (G...). Invalid addresses get a 400.
+
+### Public reads
 
 | Route | Returns |
 |---|---|
@@ -58,6 +63,84 @@ wallets by their account address (G...). Invalid addresses get a 400.
 | `GET /groups/:address` | One circle with its members (rotation order) and cycles |
 | `GET /groups/:address/activity?limit=` | The circle's contract events, newest first (default 50) |
 | `GET /members/:address` | A wallet's profile, the circles it belongs to (with its standing in each), and the circles it created |
+
+### Wallet sign-in
+
+| Route | Body | Returns |
+|---|---|---|
+| `POST /auth/challenge` | `{ "address": "G..." }` | `{ transaction, networkPassphrase, expiresAt }`: a challenge for the wallet to sign |
+| `POST /auth/verify` | `{ "transaction": "<signed XDR>" }` | Sets the session cookie. Returns `{ walletAddress, profile, expiresAt }` |
+| `POST /auth/logout` | | Clears the session cookie (204) |
+| `GET /auth/me` | | The signed-in wallet and its profile. 401 without a session |
+| `GET /me` | | The signed-in wallet's circles, created circles and profile (same shape as `GET /members/:address`) |
+
+## Authentication
+
+Sign-in follows [SEP-10](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0010.md):
+the wallet proves it controls an address by signing a transaction, not a
+message. The webapp connects wallets through Stellar Wallets Kit (Varial,
+which is Freighter's new name, LOBSTR, WalletConnect), and every one of them
+can sign transactions; not all can sign arbitrary messages.
+
+```
+webapp                                  backend                              database
+  │ POST /auth/challenge {address} ───────▶│ build challenge tx, server-signed:
+  │                                        │  source = server key, sequence 0,
+  │                                        │  manageData "<home domain> auth" = random nonce,
+  │                                        │  op source = wallet, valid for 5 minutes
+  │                                        │ store nonce ─────────────────────▶ auth_challenges
+  │◀──────────── {transaction, networkPassphrase, expiresAt}
+  │ wallet.signTransaction(transaction)
+  │ POST /auth/verify {signed transaction} ▶│ check server signature, network, domains,
+  │                                        │  time bounds, wallet signature
+  │                                        │ mark nonce used (once, unexpired) ─▶ auth_challenges
+  │                                        │ create user if new ──────────────▶ users
+  │◀──── Set-Cookie: susu_session=<JWT>; HttpOnly; Secure; SameSite=Lax
+  │ later requests carry the cookie ──────▶│ SessionGuard verifies the JWT
+```
+
+- **The challenge can never be submitted** to the network: it has sequence
+  number 0 and comes from the server's key, which needs no on-chain account.
+- **Single use:** each challenge's nonce is stored in `auth_challenges` and
+  marked used with one conditional `UPDATE`, so a captured signed challenge
+  can't be replayed, even by two requests at once or across app instances.
+  Expired rows are pruned whenever a new challenge is issued.
+- **Session:** a JWT (HS256, `sub` = wallet address) in the `susu_session`
+  cookie: `HttpOnly` (page scripts can't read it), `SameSite=Lax` (not sent on
+  cross-site POSTs), `Secure` unless `COOKIE_SECURE=false` for local http, and
+  `Max-Age` = `JWT_TTL_SECONDS` (1 hour by default). There's no refresh: the
+  wallet signs in again when it expires. The webapp never stores the token.
+- **The webapp calls the API through its own `/api` route handlers**, which
+  forward to this backend, so the cookie belongs to the webapp's domain. CORS
+  is off unless `CORS_ORIGINS` lists browser origins.
+
+### Guards
+
+Defined in `src/auth/guards`, applied with the decorators in
+`src/auth/decorators.ts`:
+
+| Decorator | Guards | Lets through |
+|---|---|---|
+| `@Authenticated()` | `SessionGuard` | Any signed-in wallet (else 401) |
+| `@CircleMembersOnly()` | `SessionGuard`, `CircleMemberGuard` | Members of the circle in the `:address` param (else 403) |
+| `@CircleInitiatorOnly()` | `SessionGuard`, `CircleInitiatorGuard` | The wallet that created the circle in `:address` (else 403, or 404 if unknown) |
+
+`@CurrentUser()` injects `{ walletAddress }` into a guarded handler. Public
+reads stay public.
+
+### Rate limits
+
+`@nestjs/throttler`, per client IP, in `src/auth/auth.constants.ts`:
+
+| Routes | Limit |
+|---|---|
+| Everything | 120 requests a minute |
+| `POST /auth/challenge` | 10 a minute |
+| `POST /auth/verify` | 5 a minute |
+
+Over the limit gets a 429. Behind proxies (Render, the webapp's `/api`
+proxy), set `TRUST_PROXY` to the number of hops so the limit applies to the
+real client IP from `X-Forwarded-For`, not the proxy's.
 
 ## Database
 
@@ -133,7 +216,17 @@ npm run prisma:migrate  # local; use prisma:deploy for Supabase
 npm run start:dev
 ```
 
-Listens on `PORT` (default 3000).
+Listens on `PORT` (default 4000, so it doesn't clash with the webapp on
+3000).
+
+Try sign-in from the command line (the challenge comes back for a wallet to
+sign):
+
+```bash
+curl -s -X POST localhost:4000/auth/challenge \
+  -H 'content-type: application/json' \
+  -d '{"address":"G...your wallet address..."}'
+```
 
 ## Scripts
 
@@ -160,5 +253,15 @@ Validated at startup by `src/config/env.schema.ts`. See `.env.example`.
 |---|---|---|---|
 | `DATABASE_URL` | Yes | | Runtime Postgres connection (pooled on Supabase) |
 | `DIRECT_URL` | For migrations | | Direct Postgres connection, used by the Prisma CLI |
-| `PORT` | No | `3000` | HTTP port |
+| `PORT` | No | `4000` | HTTP port. 4000 so it doesn't clash with the webapp on 3000 |
 | `NODE_ENV` | No | `development` | `development`, `production` or `test` |
+| `AUTH_SERVER_SECRET_KEY` | Yes | | Secret seed (S...) that signs sign-in challenges. Needs no funded account. Generate one with `stellar keys generate susu-auth && stellar keys secret susu-auth` |
+| `STELLAR_NETWORK_PASSPHRASE` | No | testnet | Network the challenges are built for |
+| `AUTH_HOME_DOMAIN` | No | `localhost` | Domain named in the challenge, e.g. the webapp's domain |
+| `AUTH_WEB_AUTH_DOMAIN` | No | `localhost` | Domain of the service issuing challenges, e.g. the backend's domain |
+| `AUTH_CHALLENGE_TTL_SECONDS` | No | `300` | How long a challenge can be signed and sent back (30–900) |
+| `JWT_SECRET` | Yes | | Signs session JWTs. At least 32 characters: `openssl rand -base64 48` |
+| `JWT_TTL_SECONDS` | No | `3600` | Session length (60 seconds to 7 days) |
+| `COOKIE_SECURE` | No | `true` | Set `false` only for local development over http |
+| `CORS_ORIGINS` | No | empty | Comma-separated browser origins allowed to call the API directly with credentials. Empty means no CORS |
+| `TRUST_PROXY` | No | `0` | Proxy hops in front of the app, for the real client IP in rate limits |

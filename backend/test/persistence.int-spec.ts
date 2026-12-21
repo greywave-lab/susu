@@ -1,4 +1,6 @@
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'node:crypto';
+import { PrismaAuthChallengeRepository } from '../src/persistence/prisma/prisma-auth-challenge.repository.js';
 import { PrismaChainEventRepository } from '../src/persistence/prisma/prisma-chain-event.repository.js';
 import { PrismaCircleRepository } from '../src/persistence/prisma/prisma-circle.repository.js';
 import { PrismaContributionRepository } from '../src/persistence/prisma/prisma-contribution.repository.js';
@@ -18,6 +20,7 @@ describe('Prisma repositories (integration)', () => {
   const circleAddresses: string[] = [];
   const wallets: string[] = [];
   const streams: string[] = [];
+  const nonces: string[] = [];
 
   beforeAll(async () => {
     const config = { get: () => process.env.DATABASE_URL } as unknown as ConfigService;
@@ -29,6 +32,7 @@ describe('Prisma repositories (integration)', () => {
     await prisma.circle.deleteMany({ where: { address: { in: circleAddresses } } });
     await prisma.user.deleteMany({ where: { walletAddress: { in: wallets } } });
     await prisma.indexerCursor.deleteMany({ where: { stream: { in: streams } } });
+    await prisma.authChallenge.deleteMany({ where: { nonce: { in: nonces } } });
     await prisma.onModuleDestroy();
   });
 
@@ -135,5 +139,25 @@ describe('Prisma repositories (integration)', () => {
     await repo.save({ stream, cursor: 'abc', lastLedger: 42 });
     await repo.save({ stream, cursor: 'def', lastLedger: 43 });
     expect(await repo.get(stream)).toEqual({ stream, cursor: 'def', lastLedger: 43 });
+  });
+
+  it('auth challenges: consume succeeds once, only for the right wallet, before expiry', async () => {
+    const repo = new PrismaAuthChallengeRepository(prisma);
+    const wallet = accountAddress();
+    const now = new Date();
+    const live = { nonce: randomUUID(), walletAddress: wallet, expiresAt: new Date(+now + 60_000) };
+    const expired = { nonce: randomUUID(), walletAddress: wallet, expiresAt: new Date(+now - 1) };
+    nonces.push(live.nonce, expired.nonce);
+    await repo.create(live);
+    await repo.create(expired);
+
+    expect(await repo.consume(live.nonce, accountAddress(), now)).toBe(false);
+    expect(await repo.consume(expired.nonce, wallet, now)).toBe(false);
+    // Two concurrent attempts with the same challenge: exactly one wins.
+    const results = await Promise.all([
+      repo.consume(live.nonce, wallet, now),
+      repo.consume(live.nonce, wallet, now),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
   });
 });
