@@ -1,20 +1,12 @@
 use crate::{
+    admin,
     errors::FactoryError,
     interface::SusuFactoryInterface,
-    storage,
+    registry, storage,
     types::{GroupRecord, MAX_PAGE_SIZE},
 };
 use soroban_sdk::{contract, contractimpl, panic_with_error, Address, BytesN, Env, Vec};
 use susu_types::GroupConfig;
-
-/// Marks entry points whose behaviour is written test-first in
-/// `feat/factory-contract`. Their tests exist and are `#[ignore]`d until then.
-macro_rules! pending {
-    ($($arg:expr),* $(,)?) => {{
-        $(let _ = &$arg;)*
-        unimplemented!("implemented in feat/factory-contract")
-    }};
-}
 
 #[contract]
 pub struct SusuFactory;
@@ -34,27 +26,34 @@ impl SusuFactory {
 #[contractimpl]
 impl SusuFactoryInterface for SusuFactory {
     fn create_group(env: Env, initiator: Address, config: GroupConfig) -> Address {
-        pending!(env, initiator, config)
+        let group = registry::create_group(&env, &initiator, &config);
+        storage::extend_instance(&env);
+        group
     }
 
     fn set_group_wasm_hash(env: Env, wasm_hash: BytesN<32>) {
-        pending!(env, wasm_hash)
+        admin::set_group_wasm_hash(&env, &wasm_hash);
+        storage::extend_instance(&env);
     }
 
     fn pause(env: Env) {
-        pending!(env)
+        admin::set_paused(&env, true);
+        storage::extend_instance(&env);
     }
 
     fn unpause(env: Env) {
-        pending!(env)
+        admin::set_paused(&env, false);
+        storage::extend_instance(&env);
     }
 
     fn propose_admin(env: Env, new_admin: Address) {
-        pending!(env, new_admin)
+        admin::propose_admin(&env, &new_admin);
+        storage::extend_instance(&env);
     }
 
     fn accept_admin(env: Env) {
-        pending!(env)
+        admin::accept_admin(&env);
+        storage::extend_instance(&env);
     }
 
     fn admin(env: Env) -> Address {
