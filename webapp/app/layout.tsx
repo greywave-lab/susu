@@ -7,9 +7,19 @@ import { Providers } from './providers';
 const geistSans = Geist({ subsets: ['latin'], variable: '--font-geist-sans' });
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' });
 
+const description = 'A modern rotating savings circle for people who grow together.';
+
 export const metadata: Metadata = {
+  applicationName: 'Susu',
   title: 'Susu — Save together, grow together',
-  description: 'A modern rotating savings circle for people who grow together.',
+  description,
+  appleWebApp: { title: 'Susu' },
+  openGraph: {
+    siteName: 'Susu',
+    title: 'Susu — Save together, grow together',
+    description,
+    type: 'website',
+  },
   icons: {
     icon: [
       { url: '/icon.svg', type: 'image/svg+xml' },
