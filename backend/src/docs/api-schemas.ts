@@ -1,0 +1,158 @@
+import { z } from 'zod';
+
+// Response shapes for the OpenAPI document (GET /docs). They describe what
+// the controllers return and are used only for documentation: the domain
+// types in src/domain stay the source of truth. Dates are ISO 8601 strings
+// on the wire; token amounts are decimal strings because contracts use i128.
+
+const accountAddress = z.string().meta({
+  description: 'Stellar account address (G...)',
+  example: 'GDMVDJJ5DS6LR4AV3ZLFWDIGGFRIJIRWY6JJXPYEO2F2SW4CD5XIIQED',
+});
+const contractAddress = z.string().meta({
+  description: 'Stellar contract address (C...)',
+  example: 'CBLOTTPHB3H7PWC6TLE7WDQXHBO5PCLPIZ7TQSAEOSGKVNLSMO5F2ZTV',
+});
+const amount = z.string().meta({
+  description: 'Token amount in its smallest unit, as a decimal string',
+  example: '1000000000',
+});
+const timestamp = z.iso.datetime();
+
+export const userSchema = z
+  .object({
+    walletAddress: accountAddress,
+    displayName: z.string().nullable(),
+    avatarPath: z.string().nullable().meta({ description: 'Avatar path in Supabase Storage' }),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  })
+  .meta({ id: 'User' });
+
+export const circleSchema = z
+  .object({
+    address: contractAddress.meta({ description: 'The group contract address (C...)' }),
+    factoryAddress: contractAddress,
+    initiatorAddress: accountAddress,
+    tokenAddress: contractAddress,
+    contributionAmount: amount,
+    cycleDuration: z.number().int().meta({ description: 'Seconds per cycle' }),
+    maxMembers: z.number().int(),
+    status: z.enum(['forming', 'active', 'completed']),
+    currentCycle: z
+      .number()
+      .int()
+      .meta({ description: 'Cycle in progress, from 1. 0 while forming' }),
+    memberCount: z.number().int(),
+    startedAt: timestamp.nullable(),
+    completedAt: timestamp.nullable(),
+    createdLedger: z.number().int(),
+    createdAt: timestamp,
+  })
+  .meta({ id: 'Circle' });
+
+export const memberSchema = z
+  .object({
+    circleAddress: contractAddress,
+    walletAddress: accountAddress,
+    position: z.number().int().meta({ description: 'Place in the payout rotation, from 0' }),
+    stake: amount.meta({ description: 'Stake still held by the contract' }),
+    paidOut: z.boolean(),
+    missedCount: z.number().int(),
+    joinedAt: timestamp,
+  })
+  .meta({ id: 'Member' });
+
+export const cycleSchema = z
+  .object({
+    circleAddress: contractAddress,
+    number: z.number().int().meta({ description: 'From 1' }),
+    recipientAddress: accountAddress,
+    deadline: timestamp,
+    contributions: z.number().int().meta({ description: 'How many members have paid' }),
+    settled: z.boolean(),
+    payout: amount.meta({ description: 'Paid to the recipient. "0" until settled' }),
+    settledAt: timestamp.nullable(),
+  })
+  .meta({ id: 'Cycle' });
+
+export const groupDetailSchema = circleSchema
+  .extend({
+    members: z.array(memberSchema).meta({ description: 'In rotation order' }),
+    cycles: z.array(cycleSchema),
+  })
+  .meta({ id: 'GroupDetail' });
+
+export const chainEventSchema = z
+  .object({
+    contractAddress,
+    circleAddress: contractAddress.nullable(),
+    name: z.string().meta({ description: 'Event name', example: 'member_joined' }),
+    ledger: z.number().int(),
+    ledgerClosedAt: timestamp,
+    txHash: z.string(),
+    eventIndex: z.number().int().meta({ description: 'Position within the transaction' }),
+    topics: z.unknown().meta({ description: 'Remaining topics, decoded to JSON' }),
+    data: z.unknown().meta({ description: 'Event data, decoded to JSON' }),
+  })
+  .meta({ id: 'ChainEvent' });
+
+export const walletOverviewSchema = z
+  .object({
+    walletAddress: accountAddress,
+    profile: userSchema.nullable(),
+    circles: z
+      .array(circleSchema.extend({ membership: memberSchema }))
+      .meta({ description: 'Circles the wallet belongs to, with its standing in each' }),
+    createdCircles: z.array(circleSchema),
+  })
+  .meta({ id: 'WalletOverview' });
+
+export const challengeSchema = z
+  .object({
+    transaction: z
+      .string()
+      .meta({ description: 'Challenge transaction for the wallet to sign, base64 XDR' }),
+    networkPassphrase: z.string().meta({ example: 'Test SDF Network ; September 2015' }),
+    expiresAt: timestamp,
+  })
+  .meta({ id: 'AuthChallenge' });
+
+export const signedInSchema = z
+  .object({
+    walletAddress: accountAddress,
+    profile: userSchema,
+    expiresAt: timestamp.meta({ description: 'When the session cookie expires' }),
+  })
+  .meta({ id: 'SignedIn' });
+
+export const sessionSchema = z
+  .object({ walletAddress: accountAddress, profile: userSchema.nullable() })
+  .meta({ id: 'Session' });
+
+export const errorSchema = z
+  .object({
+    statusCode: z.number().int(),
+    message: z.union([z.string(), z.array(z.unknown())]),
+    error: z.string().optional(),
+  })
+  .meta({ id: 'Error' });
+
+const indicator = z.record(z.string(), z.object({ status: z.string() }).loose());
+
+export const healthSchema = z
+  .object({
+    status: z.enum(['ok', 'error']),
+    info: indicator,
+    error: indicator,
+    details: indicator,
+  })
+  .meta({
+    id: 'Health',
+    example: {
+      status: 'ok',
+      info: { database: { status: 'up' } },
+      error: {},
+      details: { database: { status: 'up' } },
+    },
+  });
