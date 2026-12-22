@@ -42,12 +42,19 @@ Opens at http://localhost:3000.
 
 ## Environment variables
 
-All are public (sent to the browser). See [`.env.example`](.env.example).
+`NEXT_PUBLIC_` variables are public (sent to the browser). See
+[`.env.example`](.env.example).
 
-| Variable                   | Default | Meaning                                                                                                    |
-| -------------------------- | ------- | ---------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_DATA_SOURCE`  | `mock`  | `mock` serves sample data. `api` reads from the backend                                                    |
-| `NEXT_PUBLIC_API_BASE_URL` | `/api`  | Backend base URL. `/api` means the webapp's own route handlers, which will forward requests to the backend |
+| Variable                   | Default | Meaning                                                                                        |
+| -------------------------- | ------- | ---------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_DATA_SOURCE`  | `mock`  | `mock` serves sample data. `api` reads from the backend                                        |
+| `NEXT_PUBLIC_API_BASE_URL` | `/api`  | Backend base URL. `/api` means the webapp's own origin, which forwards requests to the backend |
+
+`/api/*` is forwarded to the backend by a rewrite in `next.config.mjs`
+(`lib/api/backend-url.mjs`): to `https://susu-service.onrender.com` on Vercel
+and `http://localhost:4000` locally. Set `BACKEND_URL` (server-side, read at
+build time) to point it elsewhere. The browser only talks to the webapp's
+origin, so the backend's session cookie is first-party and no CORS is needed.
 
 ## Scripts
 
