@@ -55,6 +55,15 @@ PrismaService (src/prisma)  ──▶  Postgres (Supabase in production)
 Circles are identified by their group contract address (C...), wallets by
 their account address (G...). Invalid addresses get a 400.
 
+**Interactive docs:** the Swagger UI is at
+[`/docs`](http://localhost:4000/docs) (on Render,
+`https://susu-service.onrender.com/docs`) and the OpenAPI 3 JSON at
+`/docs/json`, for client generators or Postman. The document is built from the
+controllers: parameters and request bodies come from the same zod schemas
+that validate them, and response shapes from `src/docs/api-schemas.ts`.
+Signed-in routes are marked with the `susu_session` cookie. Set
+`API_DOCS_ENABLED=false` to turn the docs off.
+
 ### Public reads
 
 | Route | Returns |
@@ -347,4 +356,5 @@ Validated at startup by `src/config/env.schema.ts`. See `.env.example`.
 | `COOKIE_SECURE` | No | `true` | Set `false` only for local development over http |
 | `CORS_ORIGINS` | No | empty | Comma-separated browser origins allowed to call the API directly with credentials. Empty means no CORS |
 | `TRUST_PROXY` | No | `0` | Proxy hops in front of the app, for the real client IP in rate limits |
+| `API_DOCS_ENABLED` | No | `true` | Serve the Swagger UI at `/docs` and the OpenAPI JSON at `/docs/json` |
 | `RUN_MIGRATIONS` | No | `true` | Docker only: apply pending migrations when the container starts. Read by `docker-entrypoint.sh`, not by the app |
