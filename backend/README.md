@@ -9,11 +9,11 @@ no funds and makes no decisions. See the [root README](../README.md) and the
 
 - **Done:** Prisma schema and migrations, repository layer, config
   validation at startup, the read API, wallet sign-in with a cookie session,
-  route guards, and rate limiting.
+  route guards, rate limiting, a health check, and a Docker image with a
+  Render Blueprint that applies migrations on each release.
 - **Not yet:** the indexer that fills the tables from chain events
-  (`feat/backend-indexer-factory`), uploads and live updates
-  (`feat/backend-groups-api`), and Docker/Render deployment
-  (`chore/backend-docker-render`). Until the indexer lands, the circle tables
+  (`feat/backend-indexer-factory`), and uploads and live updates
+  (`feat/backend-groups-api`). Until the indexer lands, the circle tables
   stay empty on a fresh database.
 
 ## Architecture
@@ -73,6 +73,12 @@ their account address (G...). Invalid addresses get a 400.
 | `POST /auth/logout` | | Clears the session cookie (204) |
 | `GET /auth/me` | | The signed-in wallet and its profile. 401 without a session |
 | `GET /me` | | The signed-in wallet's circles, created circles and profile (same shape as `GET /members/:address`) |
+
+### Health
+
+| Route | Returns |
+|---|---|
+| `GET /health` | 200 `{ "status": "ok", "info": { "database": { "status": "up" } }, ... }` when the app can query the database within 3 seconds, otherwise 503 with `"status": "error"`. Never cached and not rate-limited. Render polls it before a release takes traffic |
 
 ## Authentication
 
@@ -228,6 +234,75 @@ curl -s -X POST localhost:4000/auth/challenge \
   -d '{"address":"G...your wallet address..."}'
 ```
 
+## Run with Docker
+
+The `Dockerfile` builds the same image Render runs. It has three stages: one
+compiles the app, one installs runtime dependencies only, and a slim final
+image runs as the unprivileged `node` user. On start,
+`docker-entrypoint.sh` applies pending migrations (`prisma migrate deploy`,
+over `DIRECT_URL`, or `DATABASE_URL` when that isn't set) and then starts
+the app. The app listens, and the health
+check passes, only after migrations succeed.
+
+```bash
+cd backend
+docker build -t susu-backend .
+docker run --rm --env-file .env -p 4000:4000 susu-backend
+curl localhost:4000/health
+```
+
+Inside a container, `localhost` is the container itself. To use Postgres on
+your machine, run with `--network host` (Linux), or point `DATABASE_URL` and
+`DIRECT_URL` at `host.docker.internal` (Docker Desktop). Docker reads
+`--env-file` values literally, so write them without quotes.
+
+Set `RUN_MIGRATIONS=false` to start without applying migrations.
+
+## Deploy to Render
+
+`render.yaml` at the repo root is a Render Blueprint for one Docker web
+service, `susu-backend`. It sets the health check path and the
+non-secret variables, has Render generate `JWT_SECRET`, and deploys only
+when backend files change on `main` and CI passes.
+
+1. Apply the Supabase migrations once, or let the first deploy do it (see
+   [Supabase](#supabase)).
+2. In Render: **New → Blueprint**, connect `greywave-lab/susu`, and apply.
+3. Render asks for the `sync: false` values:
+   - `DATABASE_URL`: the Supabase connection string. One URL is enough: the
+     migrations use it too when `DIRECT_URL` isn't set. It must be the
+     direct or **session pooler** URL (port 5432), because migrations can't
+     run through the transaction pooler (port 6543). The session pooler
+     also works over IPv4, which Render needs.
+   - `AUTH_SERVER_SECRET_KEY`: a fresh secret seed, not one used elsewhere
+     (`stellar keys generate susu-auth-prod && stellar keys secret susu-auth-prod`)
+   - `AUTH_HOME_DOMAIN`: the webapp's domain, e.g. `susu.vercel.app`
+   - `AUTH_WEB_AUTH_DOMAIN`: this service's domain, e.g.
+     `susu-backend.onrender.com`
+4. Wait for the first deploy: the log shows the migrations, then the app
+   starting. Then `curl https://<service>.onrender.com/health`.
+
+Each later release builds the image, applies new migrations as the container
+starts, and goes live once `/health` returns 200. A failed migration stops
+the container, so Render keeps the previous release running.
+
+Notes:
+
+- **Free plan:** the service sleeps after 15 minutes without traffic and the
+  next request waits about a minute for it to wake. Paid plans stay up.
+- **Pre-deploy command (paid plans):** to run migrations once per release
+  instead of on every container start, set the service's pre-deploy command
+  to `./node_modules/.bin/prisma migrate deploy` and add
+  `RUN_MIGRATIONS=false`.
+- **`TRUST_PROXY`** is `1` for Render's proxy. Raise it to `2` once the
+  webapp's `/api` routes proxy to this service.
+- **Supabase direct connection:** it is IPv6 only unless the project has the
+  IPv4 add-on, so from Render use the session pooler URL (port 5432 on the
+  `pooler.supabase.com` host).
+- **Two URLs (optional):** to serve traffic through the transaction pooler,
+  set `DATABASE_URL` to it (port 6543, `?pgbouncer=true`) and add
+  `DIRECT_URL` (session pooler, port 5432) in the dashboard for migrations.
+
 ## Scripts
 
 | Command | What it does |
@@ -243,7 +318,8 @@ curl -s -X POST localhost:4000/auth/challenge \
 | `npm run prisma:deploy` | `prisma migrate deploy` (Supabase / production) |
 
 CI runs lint, format check, unit tests, e2e tests and the build, with no
-database.
+database. A second job builds the Docker image and starts it against a
+Postgres service, checking that migrations apply and `/health` returns 200.
 
 ## Environment variables
 
@@ -252,7 +328,7 @@ Validated at startup by `src/config/env.schema.ts`. See `.env.example`.
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `DATABASE_URL` | Yes | | Runtime Postgres connection (pooled on Supabase) |
-| `DIRECT_URL` | For migrations | | Direct Postgres connection, used by the Prisma CLI |
+| `DIRECT_URL` | No | `DATABASE_URL` | Direct Postgres connection for the Prisma CLI (migrations). Falls back to `DATABASE_URL` |
 | `PORT` | No | `4000` | HTTP port. 4000 so it doesn't clash with the webapp on 3000 |
 | `NODE_ENV` | No | `development` | `development`, `production` or `test` |
 | `AUTH_SERVER_SECRET_KEY` | Yes | | Secret seed (S...) that signs sign-in challenges. Needs no funded account. Generate one with `stellar keys generate susu-auth && stellar keys secret susu-auth` |
@@ -265,3 +341,4 @@ Validated at startup by `src/config/env.schema.ts`. See `.env.example`.
 | `COOKIE_SECURE` | No | `true` | Set `false` only for local development over http |
 | `CORS_ORIGINS` | No | empty | Comma-separated browser origins allowed to call the API directly with credentials. Empty means no CORS |
 | `TRUST_PROXY` | No | `0` | Proxy hops in front of the app, for the real client IP in rate limits |
+| `RUN_MIGRATIONS` | No | `true` | Docker only: apply pending migrations when the container starts. Read by `docker-entrypoint.sh`, not by the app |
