@@ -1,0 +1,24 @@
+# Keep the build context small and free of secrets. The image installs its
+# own dependencies and generates the Prisma client inside the build.
+node_modules
+dist
+coverage
+src/generated
+*.tsbuildinfo
+
+# Secrets and local settings never go into an image.
+.env
+.env.*
+!.env.example
+
+# Not needed to build or run the app.
+test
+**/*.spec.ts
+vitest.config*.ts
+.oxlintrc.json
+Dockerfile
+.dockerignore
+README.md
+AGENTS.md
+CLAUDE.md
+.git

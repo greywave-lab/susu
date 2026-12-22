@@ -1,0 +1,64 @@
+# Render Blueprint for the Susu backend.
+# Render -> New -> Blueprint, pick this repo, and Render creates the service.
+# Values marked `sync: false` are secrets you type into the dashboard when
+# the Blueprint is first applied; they are never stored in this file.
+# Setup steps: backend/README.md, "Deploy to Render".
+services:
+  - type: web
+    name: susu-backend
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    # Render waits for this to return 200 before sending traffic to a new
+    # release. It checks the database too, so a release that can't reach the
+    # database never goes live.
+    healthCheckPath: /health
+    # Deploy only when CI passes on main, and only for backend changes.
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - backend/**
+        - render.yaml
+      ignoredPaths:
+        - backend/**/*.md
+        - backend/test/**
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render routes traffic to the port the app listens on. 4000 matches
+      # the image default and local runs.
+      - key: PORT
+        value: '4000'
+      # The Supabase connection string, used by the app and, unless
+      # DIRECT_URL is added, by the migrations at start. Use the direct or
+      # session-pooler URL (port 5432): migrations can't run through the
+      # transaction pooler (port 6543). To serve traffic through the
+      # transaction pooler, set DATABASE_URL to it and add DIRECT_URL (port
+      # 5432) in the dashboard for migrations.
+      - key: DATABASE_URL
+        sync: false
+      # Secret seed (S...) that signs wallet sign-in challenges.
+      - key: AUTH_SERVER_SECRET_KEY
+        sync: false
+      - key: STELLAR_NETWORK_PASSPHRASE
+        value: Test SDF Network ; September 2015
+      # The webapp's domain, e.g. susu.vercel.app.
+      - key: AUTH_HOME_DOMAIN
+        sync: false
+      # This service's domain, e.g. susu-backend.onrender.com.
+      - key: AUTH_WEB_AUTH_DOMAIN
+        sync: false
+      # Render generates a random value once, when the service is created.
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_TTL_SECONDS
+        value: '3600'
+      - key: COOKIE_SECURE
+        value: 'true'
+      # Render's proxy is one hop. Set 2 once the webapp's /api proxy calls in.
+      - key: TRUST_PROXY
+        value: '1'
+      # CORS_ORIGINS is left unset: the webapp proxies through its own /api
+      # routes, which needs no CORS. Add it in the dashboard if that changes.

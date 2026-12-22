@@ -6,6 +6,7 @@ import type { Cycle } from '../../src/domain/cycle.js';
 import type { IndexerCursor } from '../../src/domain/indexer-cursor.js';
 import type { Member } from '../../src/domain/member.js';
 import type { User, UserProfile } from '../../src/domain/user.js';
+import { DatabaseHealth } from '../../src/health/database-health.js';
 import { AuthChallengeRepository } from '../../src/repositories/auth-challenge.repository.js';
 import { ChainEventRepository } from '../../src/repositories/chain-event.repository.js';
 import {
@@ -213,6 +214,15 @@ export class InMemoryAuthChallengeRepository extends AuthChallengeRepository {
   }
 }
 
+/** A database whose health a test can switch: `up = false` makes ping fail. */
+export class FakeDatabaseHealth extends DatabaseHealth {
+  up = true;
+
+  ping() {
+    return this.up ? Promise.resolve() : Promise.reject(new Error('connection refused'));
+  }
+}
+
 /** One of each fake, plus Nest providers that bind them to the interfaces. */
 export function inMemoryRepositories() {
   const repos = {
@@ -224,6 +234,7 @@ export function inMemoryRepositories() {
     users: new InMemoryUserRepository(),
     cursors: new InMemoryIndexerCursorRepository(),
     challenges: new InMemoryAuthChallengeRepository(),
+    database: new FakeDatabaseHealth(),
   };
   const providers = [
     { provide: CircleRepository, useValue: repos.circles },
@@ -234,6 +245,7 @@ export function inMemoryRepositories() {
     { provide: UserRepository, useValue: repos.users },
     { provide: IndexerCursorRepository, useValue: repos.cursors },
     { provide: AuthChallengeRepository, useValue: repos.challenges },
+    { provide: DatabaseHealth, useValue: repos.database },
   ];
   return { ...repos, providers };
 }

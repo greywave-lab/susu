@@ -8,8 +8,14 @@
 // so they are stored as NUMERIC(39, 0) and exposed by the API as strings.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // Pinned so the generated client is the same everywhere. Left unset, Prisma
+  // guesses from tsconfig.json, and in the Docker build (where generate runs
+  // before tsconfig.json is copied) it emits `.ts` imports that the compiled
+  // app can't load.
+  moduleFormat        = "esm"
+  importFileExtension = "js"
 }
 
 datasource db {
