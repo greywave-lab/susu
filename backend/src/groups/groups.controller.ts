@@ -1,7 +1,20 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { z } from 'zod';
 import { type Pagination, paginationSchema } from '../common/validation/pagination.schema.js';
 import { contractAddressSchema } from '../common/validation/stellar.schemas.js';
+import {
+  chainEventSchema,
+  circleSchema,
+  errorSchema,
+  groupDetailSchema,
+} from '../docs/api-schemas.js';
 import { GroupsService } from './groups.service.js';
 
 const activityQuerySchema = z.object({
@@ -9,21 +22,31 @@ const activityQuerySchema = z.object({
 });
 
 /** Circles, addressed by their group contract address. */
+@ApiTags('Groups')
+@ApiBadRequestResponse({ description: 'Invalid address or query', standardSchema: errorSchema })
 @Controller('groups')
 export class GroupsController {
   constructor(private readonly groups: GroupsService) {}
 
   @Get()
+  @ApiOperation({ summary: 'List circles, newest first' })
+  @ApiOkResponse({ standardSchema: z.array(circleSchema) })
   list(@Query({ schema: paginationSchema }) query: Pagination) {
     return this.groups.listGroups(query);
   }
 
   @Get(':address')
+  @ApiOperation({ summary: 'Get a circle with its members (rotation order) and cycles' })
+  @ApiOkResponse({ standardSchema: groupDetailSchema })
+  @ApiNotFoundResponse({ description: 'No circle at that address', standardSchema: errorSchema })
   get(@Param('address', { schema: contractAddressSchema }) address: string) {
     return this.groups.getGroup(address);
   }
 
   @Get(':address/activity')
+  @ApiOperation({ summary: "The circle's contract events, newest first" })
+  @ApiOkResponse({ standardSchema: z.array(chainEventSchema) })
+  @ApiNotFoundResponse({ description: 'No circle at that address', standardSchema: errorSchema })
   activity(
     @Param('address', { schema: contractAddressSchema }) address: string,
     @Query({ schema: activityQuerySchema }) query: z.infer<typeof activityQuerySchema>,
