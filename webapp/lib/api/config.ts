@@ -1,6 +1,6 @@
 /**
- * Where the API lives. Defaults to `/api`: the webapp's own route handlers,
- * which will forward to the backend so the session cookie stays first-party.
+ * Where the API lives. Defaults to `/api`, which next.config.mjs rewrites to
+ * the backend, so the session cookie stays first-party.
  */
 export function getApiBaseUrl(): string {
   return process.env.NEXT_PUBLIC_API_BASE_URL?.trim() || '/api';
