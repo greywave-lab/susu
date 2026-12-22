@@ -89,6 +89,8 @@ export const envSchema = z.object({
    * X-Forwarded-For. 0 trusts no proxy.
    */
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+  /** Serves the Swagger UI at /docs and the OpenAPI JSON at /docs/json. */
+  API_DOCS_ENABLED: envBoolean.default(true),
 });
 
 export type Env = z.infer<typeof envSchema>;
