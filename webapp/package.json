@@ -1,5 +1,5 @@
 {
-  "name": "my-project",
+  "name": "susu",
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@12.3.4",
@@ -12,7 +12,10 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "vercel:link": "vercel link --project susu",
+    "deploy:preview": "vercel deploy",
+    "deploy:prod": "vercel deploy --prod"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

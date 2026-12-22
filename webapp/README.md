@@ -164,5 +164,28 @@ Playwright suite in another.
 
 ## Deployment
 
-Deployed on Vercel from this folder. Vercel detects pnpm from `pnpm-lock.yaml`,
-which is the only lockfile in this app.
+Deployed on Vercel from this folder as the Vercel project **`susu`** (so the
+URL is `susu-<team>.vercel.app`, or `susu.vercel.app` if that name is free).
+
+[`vercel.json`](vercel.json) installs and builds with the exact pnpm in
+`package.json` (`packageManager`, 12.3.4), so Vercel builds the same way as CI
+and local runs. Vercel's own pnpm detection goes by the lockfile version and
+would pick an older pnpm.
+
+First deploy with the [Vercel CLI](https://vercel.com/docs/cli)
+(`npm i -g vercel`, then `vercel login`):
+
+```bash
+cd webapp
+pnpm vercel:link      # links this folder to the Vercel project "susu" (creates it if needed)
+pnpm deploy:preview   # preview deployment
+pnpm deploy:prod      # production deployment
+```
+
+Link before the first deploy. A bare `vercel` in an unlinked folder offers
+the folder name, `webapp`, as the project name. The link is stored in
+`.vercel/` (gitignored), so each machine links once.
+
+Set the [environment variables](#environment-variables) in the Vercel project
+(Settings → Environment Variables) or with `vercel env add`. Leave
+`NEXT_PUBLIC_DATA_SOURCE` unset (`mock`) until the backend API is live.
