@@ -16,10 +16,12 @@ export interface TestApp {
 /**
  * The whole HTTP API (routes, auth, rate limits) with the repositories bound
  * to in-memory fakes, so no database is needed. `extra` adds test-only
- * controllers or providers.
+ * controllers or providers; `beforeInit` runs on the app before it starts,
+ * the way main.ts sets up extras such as the API docs.
  */
 export async function createTestApp(
   extra: Pick<ModuleMetadata, 'controllers'> = {},
+  beforeInit?: (app: INestApplication<App>) => void,
 ): Promise<TestApp> {
   for (const [key, value] of Object.entries(testEnv())) vi.stubEnv(key, value);
 
@@ -42,6 +44,7 @@ export async function createTestApp(
   }).compile();
 
   const app = configureApp(moduleRef.createNestApplication<INestApplication<App>>());
+  beforeInit?.(app);
   await app.init();
 
   return {
