@@ -164,6 +164,12 @@ Two connection strings:
 | `DATABASE_URL` | The app at runtime | Pooled connection (pgbouncer, port **6543**, `?pgbouncer=true`) | `postgresql://USER:PASSWORD@localhost:5432/DATABASE?schema=public` |
 | `DIRECT_URL` | The Prisma CLI (migrations) | Direct connection (port **5432**) | Same as `DATABASE_URL` |
 
+To keep the tables in a Postgres schema other than `public` (for example,
+one assigned to Susu in a shared Supabase database), add `?schema=NAME` to
+`DATABASE_URL`, and to `DIRECT_URL` if set. Migrations and the running app
+both read it from the URL; `src/prisma/connection-options.ts` passes it to the
+pg driver adapter, which doesn't read it from the URL itself.
+
 Migrations need the direct connection, because the pooler doesn't support
 the session features `prisma migrate` relies on. `prisma7.config.ts` points
 the CLI at `DIRECT_URL`.
