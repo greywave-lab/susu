@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { DatabaseHealth } from '../health/database-health.js';
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { AuthChallengeRepository } from '../repositories/auth-challenge.repository.js';
 import { ChainEventRepository } from '../repositories/chain-event.repository.js';
@@ -12,6 +13,7 @@ import { PrismaAuthChallengeRepository } from './prisma/prisma-auth-challenge.re
 import { PrismaChainEventRepository } from './prisma/prisma-chain-event.repository.js';
 import { PrismaCircleRepository } from './prisma/prisma-circle.repository.js';
 import { PrismaContributionRepository } from './prisma/prisma-contribution.repository.js';
+import { PrismaDatabaseHealth } from './prisma/prisma-database-health.js';
 import { PrismaCycleRepository } from './prisma/prisma-cycle.repository.js';
 import { PrismaIndexerCursorRepository } from './prisma/prisma-indexer-cursor.repository.js';
 import { PrismaMemberRepository } from './prisma/prisma-member.repository.js';
@@ -34,6 +36,7 @@ import { PrismaUserRepository } from './prisma/prisma-user.repository.js';
     { provide: UserRepository, useClass: PrismaUserRepository },
     { provide: IndexerCursorRepository, useClass: PrismaIndexerCursorRepository },
     { provide: AuthChallengeRepository, useClass: PrismaAuthChallengeRepository },
+    { provide: DatabaseHealth, useClass: PrismaDatabaseHealth },
   ],
   exports: [
     CircleRepository,
@@ -44,6 +47,7 @@ import { PrismaUserRepository } from './prisma/prisma-user.repository.js';
     UserRepository,
     IndexerCursorRepository,
     AuthChallengeRepository,
+    DatabaseHealth,
   ],
 })
 export class PersistenceModule {}
