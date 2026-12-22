@@ -53,3 +53,53 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  docker:
+    name: docker image boots and passes /health
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: susu
+          POSTGRES_PASSWORD: susu
+          POSTGRES_DB: susu
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U susu"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t susu-backend:ci .
+
+      # Starts the image the way Render does, with one database URL: the
+      # entrypoint applies the migrations to an empty database through
+      # DATABASE_URL, then the app must answer /health.
+      - name: Start container
+        run: |
+          # A throwaway sign-in key, made with the Stellar SDK inside the image.
+          AUTH_KEY=$(docker run --rm --entrypoint node susu-backend:ci --input-type=module \
+            -e "import { Keypair } from '@stellar/stellar-sdk'; console.log(Keypair.random().secret())")
+          docker run -d --name susu-backend --network host \
+            -e DATABASE_URL=postgresql://susu:susu@localhost:5432/susu \
+            -e AUTH_SERVER_SECRET_KEY="$AUTH_KEY" \
+            -e JWT_SECRET=ci-secret-that-is-at-least-32-characters-long \
+            susu-backend:ci
+
+      - name: Wait for /health
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS localhost:4000/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs susu-backend
+          exit 1
+
+      - name: Container logs
+        if: always()
+        run: docker logs susu-backend
