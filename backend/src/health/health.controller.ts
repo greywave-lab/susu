@@ -1,5 +1,12 @@
 import { Controller, Get } from '@nestjs/common';
+import {
+  ApiOkResponse,
+  ApiOperation,
+  ApiServiceUnavailableResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
+import { healthSchema } from '../docs/api-schemas.js';
 import { SkipThrottle } from '@nestjs/throttler';
 import { DatabaseHealthIndicator } from './database.health-indicator.js';
 
@@ -8,6 +15,7 @@ import { DatabaseHealthIndicator } from './database.health-indicator.js';
  * Render polls it (healthCheckPath) before routing traffic to a release and
  * while it runs, so it isn't rate-limited.
  */
+@ApiTags('Health')
 @Controller('health')
 @SkipThrottle()
 export class HealthController {
@@ -18,6 +26,12 @@ export class HealthController {
 
   @Get()
   @HealthCheck({ swaggerDocumentation: false })
+  @ApiOperation({ summary: 'Liveness and database check' })
+  @ApiOkResponse({ description: 'App and database up', standardSchema: healthSchema })
+  @ApiServiceUnavailableResponse({
+    description: 'Database unreachable',
+    standardSchema: healthSchema,
+  })
   check() {
     return this.health.check([() => this.database.isHealthy('database')]);
   }
