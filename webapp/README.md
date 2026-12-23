@@ -18,8 +18,13 @@ for the project overview.
   [cloud.reown.com](https://cloud.reown.com)) so it can deep-link into an
   already-installed wallet app over WalletConnect instead of sending the user
   to the wallet's download page.
-- Contract writes (create, join, contribute, settle) have an interface and a
-  mock implementation. The real one, using the connected wallet to sign and
+- Every figure on screen comes from the circle's data, as the contracts and
+  backend hold it: the pot, cycle, deadline, paid count, rotation and each
+  member's stake and missed payments. Circles have no names (a circle is
+  "50 XLM · Weekly" plus its short contract address), and there are no USD
+  values or reputation tiers, because the contracts keep neither.
+- Contract writes (create, join, leave, start, contribute, settle, invite,
+  revoke invite) have an interface and a mock implementation. The real one, using the connected wallet to sign and
   the generated contract clients, comes in `feat/frontend-group-flows`.
 
 ## Requirements
@@ -78,9 +83,10 @@ can be swapped or faked in tests.
 ```
 app/ (routes)
   └─ components/susu/   screens and UI pieces
-       └─ hooks/        useMyCircles, useCircle, useMyActivity, useCircleActivity
+       └─ hooks/        useCircles, useCircle, useInvites, useWalletOverview,
+                        useCircleActivity, useActivityFor, useViewerAddress
             └─ components/providers/services-provider.tsx   injects the services
-                 └─ services/   CirclesService, ActivityService, SusuContractService
+                 └─ services/   CirclesService, MembersService, ActivityService, SusuContractService
                       ├─ Api*     read from the backend through lib/api
                       └─ Mock*    sample data and fake transactions
                            └─ lib/   api client, domain types, formatting, sample data
@@ -96,14 +102,44 @@ app/ (routes)
 | `hooks/`                | Data hooks over the services. Each returns `{ status, data, error }`                                                                                                              |
 | `services/`             | Service interfaces with API and mock implementations. `services/index.ts` picks them from the environment                                                                         |
 | `lib/api/`              | The HTTP client. It sends `credentials: 'include'` so the backend's httpOnly session cookie travels with every request. The webapp never stores tokens, including in localStorage |
-| `lib/domain/`           | Types the UI works with                                                                                                                                                           |
+| `lib/domain/`           | Types the UI works with. They mirror the backend's API responses                                                                                                                  |
+| `lib/circles/`          | `rules.ts`: who may join, leave, start, contribute, settle and invite, mirroring the contracts. `view.ts`: titles, pot, status. `create-form.ts`: the `GroupConfig` checks        |
+| `lib/stellar/`          | Address validation and shortening, the asset list per network, explorer links                                                                                                     |
+| `lib/activity.ts`       | Turns contract events into feed entries                                                                                                                                           |
 | `lib/`                  | Formatting helpers and sample data                                                                                                                                                |
 | `test/`                 | Test helpers, e.g. `renderWithServices`                                                                                                                                           |
 | `e2e/`                  | Playwright specs                                                                                                                                                                  |
 
-Backend response shapes are provisional until `feat/backend-groups-api`. Only
-`services/circles/circle-dto.ts` and the `Api*` services change when they are
-final.
+### Backend routes used
+
+| Service           | Route                           | Returns                                                 |
+| ----------------- | ------------------------------- | ------------------------------------------------------- |
+| `CirclesService`  | `GET /groups`                   | Circles anyone can browse (invite-only ones are hidden) |
+| `CirclesService`  | `GET /groups/:address`          | One circle with members and cycles                      |
+| `CirclesService`  | `GET /groups/:address/invites`  | An invite-only circle's open invites                    |
+| `MembersService`  | `GET /members/:address`         | A wallet's circles, created circles and profile         |
+| `ActivityService` | `GET /groups/:address/activity` | A circle's contract events; merged across circles here  |
+
+With sample data and no wallet connected, the screens act as the sample
+"you" (`useViewerAddress`), and say so on the page.
+
+## What the contracts enforce, and how the UI says it
+
+- Creating and joining are wallet transactions that lock a stake equal to one
+  contribution. The stake covers a missed payment and whatever is left is
+  refunded when the circle completes. Members can leave, with a refund, until
+  the circle starts.
+- Payout order is sign-up order: the creator is paid in cycle 1.
+- The create form maps to `GroupConfig`: asset (XLM or USDC), contribution,
+  cycle length (weekly, every 2 weeks, monthly = 30 days), 2–12 members, an
+  optional first due date (in the future, at most a year ahead) and
+  **invite-only**.
+- A circle starts when full, when its creator starts it (2+ members), or by
+  anyone once the first due date has passed.
+- In an invite-only circle the creator invites up to 20 wallet addresses at a
+  time and can revoke invites until the circle starts. Invites and membership
+  are public on-chain, which is why the UI says "invite-only", not "private".
+- The invite link is `/groups/<circle address>/join`.
 
 ## Navigation
 
@@ -147,15 +183,15 @@ pnpm e2e --project=tablet               # one width
 
 ## Routes
 
-| Route               | Screen                                                |
-| ------------------- | ----------------------------------------------------- |
-| `/`                 | Landing                                               |
-| `/groups`           | My circles dashboard                                  |
-| `/groups/new`       | Create a circle                                       |
-| `/groups/[id]`      | Circle detail: rotation wheel, contribution, activity |
-| `/groups/[id]/join` | Join a circle                                         |
-| `/activity`         | Activity across your circles                          |
-| `/profile`          | Wallet, circles and reputation                        |
+| Route               | Screen                                                       |
+| ------------------- | ------------------------------------------------------------ |
+| `/`                 | Landing                                                      |
+| `/groups`           | My circles dashboard                                         |
+| `/groups/new`       | Create a circle                                              |
+| `/groups/[id]`      | Circle detail: rotation, actions, members, invites, activity |
+| `/groups/[id]/join` | Join a circle (the invite link)                              |
+| `/activity`         | Activity across your circles                                 |
+| `/profile`          | Wallet, circles and on-chain record                          |
 
 ## Testing
 
