@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, ChevronRight, ShieldCheck, Users, Wallet } from 'lucide-react';
+import { ArrowRight, ChevronRight, Users, Wallet } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { useWallet } from '@/components/providers/wallet-provider';
 import { stakeSummary } from '@/components/susu/screens/groups';
 import { CopyAddress, PageNotice, SectionHeading, avatarFor } from '@/components/susu/shared';
-import { ErrorState, LoadingState } from '@/components/susu/states';
+import { EmptyState, ErrorState, LoadingState } from '@/components/susu/states';
 import { useWalletOverview } from '@/hooks/use-circles';
 import { useViewerAddress } from '@/hooks/use-viewer';
 import { circleColor, circleTitle, statusLabel } from '@/lib/circles/view';
@@ -37,7 +37,7 @@ export function ProfileScreen() {
         <SectionHeading
           eyebrow="YOUR SUSU IDENTITY"
           title="My profile"
-          description="Your wallet and your record, straight from the chain."
+          description="Your wallet and your record, read from the circles’ contracts."
         />
         {!viewer.address ? (
           <div className="connect-prompt">
@@ -120,6 +120,7 @@ function Record({ overview, viewer }: { overview: WalletOverview; viewer: string
           View all <ArrowRight size={15} />
         </Link>
       </div>
+      {overview.circles.length === 0 && <EmptyState message="You haven't joined a circle yet." />}
       <div className="profile-group-list">
         {overview.circles.map((circle) => (
           <Link href={`/groups/${circle.address}`} key={circle.address} className="profile-group">
@@ -129,7 +130,7 @@ function Record({ overview, viewer }: { overview: WalletOverview; viewer: string
             <span className="profile-group-copy">
               <strong>{circleTitle(circle)}</strong>
               <small>
-                #{circle.membership.position + 1} in payout order · {statusLabel(circle)}
+                {statusLabel(circle)} · #{circle.membership.position + 1} in payout order
                 {circle.initiatorAddress === viewer && ' · you created it'}
               </small>
             </span>
@@ -141,13 +142,6 @@ function Record({ overview, viewer }: { overview: WalletOverview; viewer: string
             <ChevronRight size={16} />
           </Link>
         ))}
-      </div>
-      <div className="profile-note">
-        <ShieldCheck size={17} />
-        <span>
-          Everything here is read from the circles&apos; contracts: payouts, missed payments (each
-          covered from your stake) and the stake still locked.
-        </span>
       </div>
     </>
   );
