@@ -66,17 +66,41 @@ model Circle {
   createdLedger      Int          @map("created_ledger")
   createdAt          DateTime     @map("created_at")
   updatedAt          DateTime     @updatedAt @map("updated_at")
+  /// When cycle 1's contributions are due (GroupConfig.first_due). Null when
+  /// the initiator set no date.
+  firstDue           DateTime?    @map("first_due")
+  /// Only invited wallets may join (GroupConfig.invite_only).
+  inviteOnly         Boolean      @default(false) @map("invite_only")
 
   initiator     User           @relation("CircleInitiator", fields: [initiatorAddress], references: [walletAddress])
   members       Member[]
   cycles        Cycle[]
   contributions Contribution[]
   events        ChainEvent[]
+  invites       CircleInvite[]
 
   @@index([initiatorAddress])
   @@index([status])
   @@index([createdAt])
   @@map("circles")
+}
+
+/// A wallet the initiator invited to an invite-only circle (member_invited).
+/// Revoking (invite_revoked) sets revokedAt rather than deleting the row, and
+/// inviting again clears it.
+model CircleInvite {
+  id            String    @id @default(uuid()) @db.Uuid
+  circleAddress String    @map("circle_address")
+  /// Stellar account address (G...).
+  walletAddress String    @map("wallet_address")
+  invitedAt     DateTime  @map("invited_at")
+  revokedAt     DateTime? @map("revoked_at")
+
+  circle Circle @relation(fields: [circleAddress], references: [address], onDelete: Cascade)
+
+  @@unique([circleAddress, walletAddress])
+  @@index([walletAddress])
+  @@map("circle_invites")
 }
 
 /// A member's standing in one circle.
@@ -112,8 +136,8 @@ model Cycle {
   payout           Decimal   @default(0) @db.Decimal(39, 0)
   settledAt        DateTime? @map("settled_at")
 
-  circle             Circle         @relation(fields: [circleAddress], references: [address], onDelete: Cascade)
-  contributionsMade  Contribution[]
+  circle            Circle         @relation(fields: [circleAddress], references: [address], onDelete: Cascade)
+  contributionsMade Contribution[]
 
   @@unique([circleAddress, number])
   @@map("cycles")
