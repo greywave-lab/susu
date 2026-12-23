@@ -1,6 +1,9 @@
 use super::fixtures::{Setup, AMOUNT, DURATION};
 use crate::{GroupStatus, SusuGroup};
-use soroban_sdk::{testutils::Address as _, Address, Env};
+use soroban_sdk::{
+    testutils::{Address as _, Ledger as _},
+    Address, Env,
+};
 use susu_types::GroupConfig;
 
 #[test]
@@ -34,6 +37,8 @@ fn rejects_an_invalid_config() {
         contribution_amount: AMOUNT,
         cycle_duration: DURATION,
         max_members: 1,
+        first_due: None,
+        invite_only: false,
     };
     env.register(
         SusuGroup,
@@ -71,4 +76,24 @@ fn deployment_needs_the_factory_and_initiator_to_authorize() {
     // A circle can't claim to come from a factory that didn't deploy it.
     assert!(env.auths().iter().any(|(who, _)| *who == s.factory));
     assert!(env.auths().iter().any(|(who, _)| *who == s.initiator));
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #1)")]
+fn rejects_a_first_due_date_that_is_not_in_the_future() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|ledger| ledger.timestamp = 1_000);
+    let config = GroupConfig {
+        token: Address::generate(&env),
+        contribution_amount: AMOUNT,
+        cycle_duration: DURATION,
+        max_members: 3,
+        first_due: Some(1_000),
+        invite_only: false,
+    };
+    env.register(
+        SusuGroup,
+        (Address::generate(&env), Address::generate(&env), config),
+    );
 }
