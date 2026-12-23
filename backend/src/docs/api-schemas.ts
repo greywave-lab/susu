@@ -48,8 +48,19 @@ export const circleSchema = z
     completedAt: timestamp.nullable(),
     createdLedger: z.number().int(),
     createdAt: timestamp,
+    firstDue: timestamp
+      .nullable()
+      .meta({ description: "When cycle 1's contributions are due, if the initiator set a date" }),
+    inviteOnly: z.boolean().meta({
+      description:
+        'Only invited wallets may join. Membership and amounts are still public on-chain',
+    }),
   })
   .meta({ id: 'Circle' });
+
+export const inviteSchema = z
+  .object({ walletAddress: accountAddress, invitedAt: timestamp })
+  .meta({ id: 'Invite' });
 
 export const memberSchema = z
   .object({
