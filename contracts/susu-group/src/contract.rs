@@ -16,10 +16,11 @@ impl SusuGroup {
     ///
     /// The factory must authorize the deployment, so nobody can deploy a
     /// circle that claims to come from a factory it doesn't. Validates
-    /// `config`, stores the circle, and enrolls the initiator as the first
-    /// member, locking their stake in the same transaction.
+    /// `config` against the current ledger time, stores the circle, and
+    /// enrolls the initiator as the first member, locking their stake in the
+    /// same transaction. The initiator never needs an invite.
     pub fn __constructor(env: Env, factory: Address, initiator: Address, config: GroupConfig) {
-        if !config.is_valid() {
+        if !config.is_valid(env.ledger().timestamp()) {
             panic_with_error!(&env, GroupError::InvalidConfig);
         }
         factory.require_auth();
@@ -57,6 +58,16 @@ impl SusuGroupInterface for SusuGroup {
 
     fn start(env: Env) {
         membership::start(&env);
+        storage::extend_instance(&env);
+    }
+
+    fn invite(env: Env, members: Vec<Address>) {
+        membership::invite(&env, &members);
+        storage::extend_instance(&env);
+    }
+
+    fn revoke_invite(env: Env, member: Address) {
+        membership::revoke_invite(&env, &member);
         storage::extend_instance(&env);
     }
 
@@ -102,5 +113,9 @@ impl SusuGroupInterface for SusuGroup {
 
     fn has_contributed(env: Env, cycle: u32, member: Address) -> bool {
         storage::has_contributed(&env, cycle, &member)
+    }
+
+    fn is_invited(env: Env, member: Address) -> bool {
+        storage::is_invited(&env, &member)
     }
 }

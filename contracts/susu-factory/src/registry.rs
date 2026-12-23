@@ -10,7 +10,7 @@ pub fn create_group(env: &Env, initiator: &Address, config: &GroupConfig) -> Add
     if storage::is_paused(env) {
         panic_with_error!(env, FactoryError::Paused);
     }
-    if !config.is_valid() {
+    if !config.is_valid(env.ledger().timestamp()) {
         panic_with_error!(env, FactoryError::InvalidConfig);
     }
 

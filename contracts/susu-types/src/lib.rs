@@ -8,7 +8,10 @@
 pub mod config;
 pub mod ttl;
 
-pub use config::{GroupConfig, MAX_CYCLE_DURATION, MAX_MEMBERS, MIN_CYCLE_DURATION, MIN_MEMBERS};
+pub use config::{
+    GroupConfig, MAX_CYCLE_DURATION, MAX_FIRST_DUE_DELAY, MAX_MEMBERS, MIN_CYCLE_DURATION,
+    MIN_MEMBERS,
+};
 
 #[cfg(test)]
 mod test;

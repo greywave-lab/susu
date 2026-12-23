@@ -3,7 +3,7 @@
 
 use super::fixtures::{assert_event_named, Setup, AMOUNT};
 use crate::FactoryError;
-use soroban_sdk::{vec, Env};
+use soroban_sdk::{testutils::Ledger as _, vec, Env};
 use susu_group::{GroupStatus, SusuGroupClient};
 
 #[test]
@@ -104,6 +104,38 @@ fn an_invalid_config_fails_with_the_factorys_own_error() {
         .unwrap_err()
         .unwrap();
     assert_eq!(err, FactoryError::InvalidConfig.into());
+}
+
+#[test]
+fn a_first_due_date_that_is_not_in_the_future_fails_with_invalid_config() {
+    let env = Env::default();
+    let s = Setup::with_group_wasm(&env);
+    env.ledger().with_mut(|ledger| ledger.timestamp = 1_000);
+    let (mut config, token) = s.config(4);
+    config.first_due = Some(1_000);
+    let initiator = s.funded_initiator(&token);
+
+    let err = s
+        .factory
+        .try_create_group(&initiator, &config)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, FactoryError::InvalidConfig.into());
+}
+
+#[test]
+fn deploys_an_invite_only_circle_with_a_first_due_date() {
+    let env = Env::default();
+    let s = Setup::with_group_wasm(&env);
+    let (mut config, token) = s.config(4);
+    config.first_due = Some(7 * 24 * 60 * 60);
+    config.invite_only = true;
+    let initiator = s.funded_initiator(&token);
+
+    let group = SusuGroupClient::new(&env, &s.factory.create_group(&initiator, &config));
+
+    assert_eq!(group.config(), config);
+    assert_eq!(group.members(), vec![&env, initiator]);
 }
 
 #[test]

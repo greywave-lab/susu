@@ -14,7 +14,8 @@ pub enum Role {
     /// The factory contract that deployed the circle.
     Factory,
     /// The address that created the circle. Can start it early, once it has
-    /// at least `susu_types::MIN_MEMBERS` members.
+    /// at least `susu_types::MIN_MEMBERS` members (anyone can once the first
+    /// due date has passed), and invites members to an invite-only circle.
     Initiator,
     /// A member of the circle. Can contribute and, before the start, leave.
     Member,

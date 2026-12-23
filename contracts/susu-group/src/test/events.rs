@@ -4,8 +4,8 @@
 
 use super::fixtures::{assert_last_event, Setup};
 use crate::events::{
-    ContributionMade, CycleStarted, GroupCompleted, GroupStarted, MemberJoined, MemberLeft,
-    PayoutReleased, StakeSlashed,
+    ContributionMade, CycleStarted, GroupCompleted, GroupStarted, InviteRevoked, MemberInvited,
+    MemberJoined, MemberLeft, PayoutReleased, StakeSlashed,
 };
 use soroban_sdk::{testutils::Address as _, Address, Env, IntoVal, Map, Symbol, Val};
 
@@ -226,5 +226,47 @@ fn group_completed_shape() {
         &s.group.address,
         (sym(&env, "group_completed"),).into_val(&env),
         data(&env, &[("completed_at", val(&env, 5_000u64))]),
+    );
+}
+
+#[test]
+fn member_invited_shape() {
+    let env = Env::default();
+    let s = Setup::new(&env, 3);
+    let member = Address::generate(&env);
+
+    env.as_contract(&s.group.address, || {
+        MemberInvited {
+            member: member.clone(),
+        }
+        .publish(&env)
+    });
+
+    assert_last_event(
+        &env,
+        &s.group.address,
+        (sym(&env, "member_invited"), member).into_val(&env),
+        data(&env, &[]),
+    );
+}
+
+#[test]
+fn invite_revoked_shape() {
+    let env = Env::default();
+    let s = Setup::new(&env, 3);
+    let member = Address::generate(&env);
+
+    env.as_contract(&s.group.address, || {
+        InviteRevoked {
+            member: member.clone(),
+        }
+        .publish(&env)
+    });
+
+    assert_last_event(
+        &env,
+        &s.group.address,
+        (sym(&env, "invite_revoked"), member).into_val(&env),
+        data(&env, &[]),
     );
 }

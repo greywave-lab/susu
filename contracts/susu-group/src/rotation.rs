@@ -14,7 +14,8 @@ use crate::{
 };
 use soroban_sdk::{panic_with_error, Address, Env};
 
-/// Starts the circle and its first cycle.
+/// Starts the circle and its first cycle. Cycle 1 is due on the circle's
+/// first due date if that is still ahead, otherwise one cycle from now.
 pub fn begin(env: &Env) {
     let mut state = storage::state(env);
     state.status = GroupStatus::Active;
@@ -28,7 +29,12 @@ pub fn begin(env: &Env) {
     }
     .publish(env);
 
-    open_cycle(env, 1);
+    let now = env.ledger().timestamp();
+    let first_deadline = match storage::config(env).first_due {
+        Some(due) if due > now => due,
+        _ => now + storage::config(env).cycle_duration,
+    };
+    open_cycle(env, 1, first_deadline);
 }
 
 /// `contribute`: a member pays the current cycle.
@@ -94,7 +100,8 @@ pub fn advance(env: &Env) {
     } else {
         state.current_cycle = number + 1;
         storage::set_state(env, &state);
-        open_cycle(env, number + 1);
+        let deadline = env.ledger().timestamp() + config.cycle_duration;
+        open_cycle(env, number + 1, deadline);
     }
 }
 
@@ -144,10 +151,10 @@ fn complete(env: &Env, token_address: &Address) {
     .publish(env);
 }
 
-/// Opens cycle `number`, paying the member at position `number - 1`.
-fn open_cycle(env: &Env, number: u32) {
+/// Opens cycle `number`, due at `deadline`, paying the member at position
+/// `number - 1`.
+fn open_cycle(env: &Env, number: u32, deadline: u64) {
     let recipient = storage::members(env).get_unchecked(number - 1);
-    let deadline = env.ledger().timestamp() + storage::config(env).cycle_duration;
     storage::set_cycle(
         env,
         &CycleState {

@@ -12,16 +12,31 @@ use susu_types::GroupConfig;
 pub trait SusuGroupInterface {
     // ----- Membership (while forming) -----
 
-    /// Joins the circle and locks a stake equal to one contribution.
-    /// The circle starts automatically when it reaches `max_members`.
+    /// Joins the circle and locks a stake equal to one contribution. On an
+    /// invite-only circle, fails with `NotInvited` unless the initiator
+    /// invited `member`. The circle starts automatically when it reaches
+    /// `max_members`.
     fn join(env: Env, member: Address);
 
     /// Leaves the circle before it starts, refunding the stake.
     fn leave(env: Env, member: Address);
 
-    /// Starts the circle early with the members it has. Initiator only, and
-    /// needs at least `susu_types::MIN_MEMBERS` members.
+    /// Starts the circle early with the members it has. Needs at least
+    /// `susu_types::MIN_MEMBERS` members. Before the config's `first_due`
+    /// (or when it has none) only the initiator may; from `first_due` anyone
+    /// may, without signing. Cycle 1 is due on `first_due` if that is still
+    /// ahead, otherwise one cycle from the start.
     fn start(env: Env);
+
+    /// Invites addresses to an invite-only circle. Initiator only, while
+    /// forming, at most `membership::MAX_INVITES_PER_CALL` per call.
+    /// Already-invited addresses are skipped. Fails with `NotInviteOnly` on
+    /// an open circle.
+    fn invite(env: Env, members: Vec<Address>);
+
+    /// Withdraws an invite. Initiator only, while forming. Someone who
+    /// already joined stays a member.
+    fn revoke_invite(env: Env, member: Address);
 
     // ----- Rotation (while active) -----
 
@@ -59,4 +74,7 @@ pub trait SusuGroupInterface {
 
     /// Whether `member` has paid for cycle `cycle`.
     fn has_contributed(env: Env, cycle: u32, member: Address) -> bool;
+
+    /// Whether `member` is invited to this invite-only circle.
+    fn is_invited(env: Env, member: Address) -> bool;
 }

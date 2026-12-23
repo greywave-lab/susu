@@ -29,8 +29,29 @@ pub struct Setup<'a> {
 }
 
 impl<'a> Setup<'a> {
-    /// Deploys a circle for `max_members` members. All signatures are mocked.
+    /// Deploys a circle for `max_members` members, open to anyone and with
+    /// no first due date. All signatures are mocked.
     pub fn new(env: &'a Env, max_members: u32) -> Self {
+        Self::with_options(env, max_members, None, false)
+    }
+
+    /// Deploys an invite-only circle for `max_members` members.
+    pub fn invite_only(env: &'a Env, max_members: u32) -> Self {
+        Self::with_options(env, max_members, None, true)
+    }
+
+    /// Deploys a circle whose first contributions are due at `first_due`.
+    pub fn due_at(env: &'a Env, max_members: u32, first_due: u64) -> Self {
+        Self::with_options(env, max_members, Some(first_due), false)
+    }
+
+    /// Deploys a circle with every option. All signatures are mocked.
+    pub fn with_options(
+        env: &'a Env,
+        max_members: u32,
+        first_due: Option<u64>,
+        invite_only: bool,
+    ) -> Self {
         env.mock_all_auths();
 
         let issuer = Address::generate(env);
@@ -47,6 +68,8 @@ impl<'a> Setup<'a> {
             contribution_amount: AMOUNT,
             cycle_duration: DURATION,
             max_members,
+            first_due,
+            invite_only,
         };
         let id = env.register(
             SusuGroup,

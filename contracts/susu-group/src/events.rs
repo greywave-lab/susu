@@ -81,3 +81,19 @@ pub struct PayoutReleased {
 pub struct GroupCompleted {
     pub completed_at: u64,
 }
+
+/// The initiator invited an address to an invite-only circle.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MemberInvited {
+    #[topic]
+    pub member: Address,
+}
+
+/// The initiator withdrew an invite. Someone who already joined stays a member.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InviteRevoked {
+    #[topic]
+    pub member: Address,
+}
