@@ -1,4 +1,11 @@
 /**
+ * The backend API version. Every request path is prefixed with it
+ * (`/api/v1/groups`), except the backend's own unversioned `/health` and
+ * `/docs`, which the webapp doesn't call.
+ */
+export const API_VERSION = 'v1';
+
+/**
  * Where the API lives. Defaults to `/api`, which next.config.mjs rewrites to
  * the backend, so the session cookie stays first-party.
  */
