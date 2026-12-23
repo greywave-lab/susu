@@ -29,6 +29,8 @@ export function aCircle(overrides: Partial<Circle> = {}): Circle {
     completedAt: null,
     createdLedger: 100,
     createdAt: new Date('2026-12-18T10:00:00Z'),
+    firstDue: null,
+    inviteOnly: false,
     ...overrides,
   };
 }
