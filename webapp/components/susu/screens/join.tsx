@@ -1,0 +1,201 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import { ArrowRight, Lock, ShieldCheck, Users } from 'lucide-react';
+import { AppShell } from '@/components/layout/app-shell';
+import { useServices } from '@/components/providers/services-provider';
+import { useWallet } from '@/components/providers/wallet-provider';
+import { AvatarStack, BackLink, PageNotice, TxSheet } from '@/components/susu/shared';
+import { ErrorState, LoadingState } from '@/components/susu/states';
+import { useCircle, useInvites } from '@/hooks/use-circles';
+import { useViewerAddress } from '@/hooks/use-viewer';
+import { who } from '@/lib/activity';
+import { circleActions } from '@/lib/circles/rules';
+import {
+  circleColor,
+  circleSubtitle,
+  circleTitle,
+  contributionLabel,
+  rotation,
+  statusLabel,
+} from '@/lib/circles/view';
+import { formatCadence, formatDateTime, formatDuration } from '@/lib/format';
+
+export function JoinGroupScreen({ id }: { id: string }) {
+  const { contracts } = useServices();
+  const wallet = useWallet();
+  const viewer = useViewerAddress();
+  const [version, setVersion] = useState(0);
+  const [confirming, setConfirming] = useState(false);
+  const [joined, setJoined] = useState(false);
+  const circle = useCircle(id, version);
+  const group = circle.data ?? null;
+  const invites = useInvites(id, group?.inviteOnly ?? false, version);
+
+  if (circle.status === 'loading') {
+    return (
+      <AppShell>
+        <LoadingState label="Loading invite…" />
+      </AppShell>
+    );
+  }
+  if (circle.status === 'error' || !group) {
+    return (
+      <AppShell>
+        <ErrorState message="We couldn't find that circle." />
+      </AppShell>
+    );
+  }
+
+  const invited =
+    !!viewer.address && (invites.data ?? []).some((i) => i.walletAddress === viewer.address);
+  const join = circleActions(
+    group,
+    { address: viewer.address, invited, paidCurrentCycle: false },
+    new Date(),
+  ).join;
+  const contribution = contributionLabel(group);
+  const spots = group.maxMembers - group.memberCount;
+  const position = group.memberCount + 1;
+
+  return (
+    <AppShell>
+      <div className="page-wrap join-page">
+        <BackLink href="/groups" />
+        <div className="join-hero-icon">
+          <Users size={23} />
+        </div>
+        <span className="eyebrow">{group.inviteOnly ? 'INVITE-ONLY CIRCLE' : 'OPEN CIRCLE'}</span>
+        <h1>
+          Join a circle
+          <br />
+          of good people.
+        </h1>
+        <p className="join-description">Here&apos;s exactly what the contract will hold you to.</p>
+        <div className="join-summary">
+          <div className="join-summary-header">
+            <div className={`group-symbol symbol-${circleColor(group.address)}`}>
+              <Users size={18} />
+            </div>
+            <div>
+              <h2>{circleTitle(group)}</h2>
+              <p>
+                {circleSubtitle(group)} · created by {who(group.initiatorAddress, viewer.address)}
+              </p>
+            </div>
+            <span className="active-dot-label">
+              <i />
+              {statusLabel(group)}
+            </span>
+          </div>
+          <div className="join-summary-stats">
+            <div>
+              <span className="eyebrow">CONTRIBUTION</span>
+              <strong>{contribution}</strong>
+              <small>per cycle</small>
+            </div>
+            <div>
+              <span className="eyebrow">CYCLE LENGTH</span>
+              <strong>{formatCadence(group.cycleDuration)}</strong>
+              <small>Every {formatDuration(group.cycleDuration)}</small>
+            </div>
+            <div>
+              <span className="eyebrow">MEMBERS</span>
+              <strong>
+                {group.memberCount} <small>/ {group.maxMembers}</small>
+              </strong>
+              <small>
+                {spots > 0 ? `${spots} ${spots === 1 ? 'spot' : 'spots'} left` : 'Full'}
+              </small>
+            </div>
+          </div>
+          <div className="join-avatar-line">
+            <AvatarStack
+              addresses={rotation(group).map((m) => m.walletAddress)}
+              count={group.memberCount}
+            />
+            <span>
+              {group.status === 'forming' && spots > 0 ? (
+                <>
+                  You&apos;d be <b>#{position}</b> in the payout order (sign-up order), paid in
+                  cycle {position}.
+                </>
+              ) : (
+                <>
+                  <b>{group.memberCount} members</b> in this circle.
+                </>
+              )}
+            </span>
+          </div>
+          {group.firstDue && group.status === 'forming' && (
+            <p className="card-note">
+              First contributions due {formatDateTime(group.firstDue)}. If the circle isn&apos;t
+              full by then, anyone can start it with the members it has.
+            </p>
+          )}
+        </div>
+        <div className="join-stake">
+          <div>
+            <ShieldCheck size={18} />
+            <span>
+              <strong>Joining locks a stake of {contribution}</strong>
+              <small>
+                It covers a payment you miss, and whatever is left is refunded when the circle
+                completes.
+              </small>
+            </span>
+          </div>
+        </div>
+        {join.allowed ? (
+          <button
+            className="primary-button full join-confirm"
+            onClick={() => setConfirming(true)}
+            disabled={joined}
+          >
+            {joined ? 'Joined' : 'Confirm & join'} <ArrowRight size={17} />
+          </button>
+        ) : (
+          <>
+            <p className="action-blocked join-blocked">
+              <Lock size={14} /> {join.reason}
+            </p>
+            {!viewer.address && (
+              <button
+                className="primary-button full join-confirm"
+                onClick={() => void wallet.connect()}
+              >
+                Connect wallet
+              </button>
+            )}
+            <Link className="text-link" href={`/groups/${group.address}`}>
+              View the circle <ArrowRight size={15} />
+            </Link>
+          </>
+        )}
+        <p className="join-disclaimer">
+          Joining is a wallet transaction. You can leave and get your stake back until the circle
+          starts.
+        </p>
+        {viewer.isDemo && (
+          <PageNotice text="Sample mode: joining is simulated and no wallet transaction is sent." />
+        )}
+      </div>
+      <TxSheet
+        open={confirming}
+        eyebrow={circleTitle(group).toUpperCase()}
+        title="Join and lock your stake"
+        amount={contribution}
+        note="Locks one contribution as your stake: it covers a payment you miss, and is refunded when the circle completes."
+        confirmLabel="Join circle"
+        onConfirm={async () => {
+          const result = await contracts.joinCircle(group.address);
+          setJoined(true);
+          return result;
+        }}
+        onClose={() => setConfirming(false)}
+        onDone={() => setVersion((v) => v + 1)}
+      />
+    </AppShell>
+  );
+}
