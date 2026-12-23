@@ -9,12 +9,11 @@ no funds and makes no decisions. See the [root README](../README.md) and the
 
 - **Done:** Prisma schema and migrations, repository layer, config
   validation at startup, the read API, wallet sign-in with a cookie session,
-  route guards, rate limiting, a health check, and a Docker image with a
-  Render Blueprint that applies migrations on each release.
-- **Not yet:** the indexer that fills the tables from chain events
-  (`feat/backend-indexer-factory`), and uploads and live updates
-  (`feat/backend-groups-api`). Until the indexer lands, the circle tables
-  stay empty on a fresh database.
+  route guards, rate limiting, a health check, a Docker image with a
+  Render Blueprint that applies migrations on each release, and the chain
+  indexer (see [Indexer](#indexer)), including first-due dates and
+  invite-only circles.
+- **Not yet:** uploads and live updates (`feat/backend-groups-api`).
 
 ## Architecture
 
@@ -68,9 +67,14 @@ Signed-in routes are marked with the `susu_session` cookie. Set
 
 | Route | Returns |
 |---|---|
-| `GET /groups?limit=&offset=` | Circles, newest first (`limit` 1–100, default 20) |
-| `GET /groups/:address` | One circle with its members (rotation order) and cycles |
+| `GET /groups?limit=&offset=` | Open circles, newest first (`limit` 1–100, default 20). Invite-only circles are left out |
+| `GET /groups/:address` | One circle (open or invite-only) with its members (rotation order) and cycles |
 | `GET /groups/:address/activity?limit=` | The circle's contract events, newest first (default 50) |
+| `GET /groups/:address/invites` | Wallets currently invited to an invite-only circle: `[{ walletAddress, invitedAt }]` |
+
+Circles include `firstDue` (ISO time cycle 1's contributions are due, or
+`null`) and `inviteOnly`. Invite-only means only invited wallets can join;
+membership and amounts are still public on-chain.
 | `GET /members/:address` | A wallet's profile, the circles it belongs to (with its standing in each), and the circles it created |
 
 ### Wallet sign-in
@@ -163,8 +167,8 @@ Prisma owns the schema. **Every table change goes through a migration** in
 `prisma/migrations`. Never edit tables by hand in the Supabase dashboard.
 
 Tables: `users`, `circles`, `members`, `cycles`, `contributions`,
-`chain_events` (append-only event log, unique on contract + ledger + tx +
-event index, so re-indexing is a no-op) and `indexer_cursors`.
+`circle_invites`, `chain_events` (append-only event log, unique on contract +
+ledger + tx + event index, so re-indexing is a no-op) and `indexer_cursors`.
 
 Two connection strings:
 
@@ -226,6 +230,49 @@ docker run -d --name susu-postgres -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=
    migration and applies it locally.
 3. Commit the schema and the new `prisma/migrations/<timestamp>_<name>/`
    folder together.
+
+## Indexer
+
+`src/indexer` keeps the database in step with the contracts. It is a module
+inside this backend (not a separate service), started on timers by
+`@nestjs/schedule` when `INDEXER_ENABLED=true` and `FACTORY_CONTRACT_ID` is
+set. It reads the chain through the `ChainSource` port; `SorobanChainSource`
+implements it over Soroban RPC (`getEvents`, and read-only contract calls by
+simulation).
+
+Every `INDEXER_POLL_INTERVAL_MS`:
+
+1. **Factory stream.** Pages through the factory's events with a paging
+   cursor saved in `indexer_cursors` (stream `factory`). Each `group_created`
+   registers the circle from the `GroupConfig` in the event (token, amount,
+   cycle length, max members, `first_due`, `invite_only`).
+2. **Group streams.** Pages through the events of every known circle, 25
+   contracts per `getEvents` request (5 filters of 5 ids), from the ledger
+   after the last finished one up to the ledger the factory stream reached.
+   The cap means a circle's first events (in the ledger it was created) are
+   never read before the circle is registered. Progress is saved as stream
+   `groups`.
+3. **Exactly once.** Each event is appended to `chain_events`, whose unique
+   key (contract, ledger, tx, event index) turns a repeat into a no-op. Its
+   effects (members, cycles, contributions, circle status and counts,
+   invites) are applied only when it was newly recorded, in the same
+   database transaction. Re-reading a page changes nothing.
+
+Every `RECONCILE_INTERVAL_MS`, the **check job** (`ReconcilerService`)
+re-reads each unfinished circle's config, state, members, current cycle and
+invites from its contract, repairs any drift in the database (the chain
+wins), and logs what it fixed.
+
+**Gaps.** The RPC only keeps recent events (about a week on testnet). If the
+service is down longer than that, the indexer restarts from the oldest ledger
+the RPC has and logs a warning; the check job repairs state for circles it
+already knows. On Render's free plan the service sleeps after 15 minutes
+without traffic, pausing the indexer. A free uptime pinger (for example
+UptimeRobot or cron-job.org) calling `/health` every 10 minutes keeps it
+awake for a demo.
+
+To run it locally, set `INDEXER_ENABLED=true` and `FACTORY_CONTRACT_ID` (and
+`INDEXER_START_LEDGER` to the factory's deploy ledger on a fresh database).
 
 ## How to run
 
@@ -357,4 +404,11 @@ Validated at startup by `src/config/env.schema.ts`. See `.env.example`.
 | `CORS_ORIGINS` | No | empty | Comma-separated browser origins allowed to call the API directly with credentials. Empty means no CORS |
 | `TRUST_PROXY` | No | `0` | Proxy hops in front of the app, for the real client IP in rate limits |
 | `API_DOCS_ENABLED` | No | `true` | Serve the Swagger UI at `/docs` and the OpenAPI JSON at `/docs/json` |
+| `INDEXER_ENABLED` | No | `false` | Run the chain indexer |
+| `STELLAR_RPC_URL` | No | testnet RPC | Soroban RPC the indexer reads |
+| `FACTORY_CONTRACT_ID` | For the indexer | | The susu-factory contract (C...) to follow |
+| `INDEXER_START_LEDGER` | No | ~1 day back | First ledger on a fresh database |
+| `INDEXER_POLL_INTERVAL_MS` | No | `10000` | How often to poll for events |
+| `INDEXER_BATCH_SIZE` | No | `200` | Events per RPC page (1–10000) |
+| `RECONCILE_INTERVAL_MS` | No | `300000` | How often the check job re-reads circles from the chain |
 | `RUN_MIGRATIONS` | No | `true` | Docker only: apply pending migrations when the container starts. Read by `docker-entrypoint.sh`, not by the app |
