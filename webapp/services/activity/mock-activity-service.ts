@@ -1,19 +1,22 @@
-import type { ActivityEntry } from '@/lib/domain/types';
-import { sampleActivity } from '@/lib/sample-data';
+import { newestFirst } from '@/lib/activity';
+import { buildSampleData, type SampleData } from '@/lib/sample-data';
 import type { ActivityService } from '@/services/activity/activity-service';
 
-/**
- * Serves sample activity until the backend is live. Every circle shows the
- * same sample feed, as the original demo screens did.
- */
+/** Serves the sample events, as the backend would. */
 export class MockActivityService implements ActivityService {
-  constructor(private readonly entries: ActivityEntry[] = sampleActivity) {}
+  constructor(private readonly data: SampleData = buildSampleData()) {}
 
-  async listMyActivity() {
-    return [...this.entries];
+  async listCircleActivity(circleAddress: string, limit = 50) {
+    return newestFirst(this.data.events.filter((e) => e.circleAddress === circleAddress)).slice(
+      0,
+      limit,
+    );
   }
 
-  async listCircleActivity(circleId: string) {
-    return this.entries.map((entry) => ({ ...entry, circleId }));
+  async listActivityFor(circleAddresses: string[], limit = 50) {
+    const wanted = new Set(circleAddresses);
+    return newestFirst(
+      this.data.events.filter((e) => e.circleAddress && wanted.has(e.circleAddress)),
+    ).slice(0, limit);
   }
 }
