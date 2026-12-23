@@ -1,0 +1,70 @@
+# Susu environment registry
+#
+# The deploy-time source of truth for where the Susu contracts live on each
+# network. Operators update it after every deployment; the backend (Render) and
+# the webapp read their contract coordinates from here.
+#
+# Schema: environment-registry.example.toml. Process: deployment-playbook.md.
+
+version = 1
+application = "susu"
+
+[environments.testnet]
+network = "testnet"
+rpc_url = "https://soroban-testnet.stellar.org"
+network_passphrase = "Test SDF Network ; September 2015"
+identity = "seyi"
+mainnet_gated = false
+native_xlm_sac = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+
+[environments.testnet.toolchain]
+stellar_cli = "26.0.0"
+rust = "1.95.0"
+soroban_sdk = "23.5.3"
+target = "wasm32v1-none"
+
+# The group contract is never deployed directly: its code is uploaded once and
+# the factory deploys one instance per circle from this hash.
+[[environments.testnet.contracts]]
+name = "susu-group"
+kind = "uploaded-wasm"
+wasm_hash = "7f25bbcc0107e405dd42d140c263a390deaffe2f79a5269950ad46a62193ae80"
+wasm_size_bytes = 21898
+upload_tx_hash = "f748a72cd6509f08355524bbac8d7ddd401ab8af9deec1daa43f970766af82cf"
+upload_ledger = 6405983
+uploaded_at = "2026-12-23T19:19:33Z"
+uploaded_by = "seyi"
+explorer_url = "https://stellar.expert/explorer/testnet/tx/f748a72cd6509f08355524bbac8d7ddd401ab8af9deec1daa43f970766af82cf"
+
+[[environments.testnet.contracts]]
+name = "susu-factory"
+kind = "contract"
+alias = "susu-factory"
+contract_id = "CB6LZHKCPFA3CJYGVKQHTDK75HQBXFQGUJ37RCZBWYJ7ITBSNMMDX3BH"
+wasm_hash = "53b4bb861e3e1e1500855bfe93ffce2e63324849724c018074ce0961aefafe06"
+wasm_size_bytes = 11827
+admin_addresses = ["GA5TBSBGERHVMEFBJGEM3KYMRLWO73Y2QRAV6P66GPEBOJ5ZMJUT7LLY"]
+init_params = { admin = "GA5TBSBGERHVMEFBJGEM3KYMRLWO73Y2QRAV6P66GPEBOJ5ZMJUT7LLY", group_wasm_hash = "7f25bbcc0107e405dd42d140c263a390deaffe2f79a5269950ad46a62193ae80" }
+upload_tx_hash = "058960a537f4f3dd670a5e38021dbed7c4eca2532951468d4978b5a2d98fc08a"
+upload_ledger = 6406010
+deploy_tx_hash = "9d0c8c6acd90fbf0c4c69ac3e5a132fb47c9ddf5446c8d24551363ad194319dd"
+deploy_ledger = 6406012
+deployed_at = "2026-12-23T19:21:58Z"
+deployed_by = "seyi"
+explorer_url = "https://stellar.expert/explorer/testnet/contract/CB6LZHKCPFA3CJYGVKQHTDK75HQBXFQGUJ37RCZBWYJ7ITBSNMMDX3BH"
+lab_url = "https://lab.stellar.org/r/testnet/contract/CB6LZHKCPFA3CJYGVKQHTDK75HQBXFQGUJ37RCZBWYJ7ITBSNMMDX3BH"
+notes = "Deployed with `stellar contract deploy` from main after #16 (first due date, invite-only circles). Verified on testnet: see testnet-verification-report.md."
+
+# What the backend needs (Render environment variables).
+[environments.testnet.backend]
+FACTORY_CONTRACT_ID = "CB6LZHKCPFA3CJYGVKQHTDK75HQBXFQGUJ37RCZBWYJ7ITBSNMMDX3BH"
+INDEXER_START_LEDGER = 6406012
+STELLAR_RPC_URL = "https://soroban-testnet.stellar.org"
+
+[environments.mainnet]
+network = "mainnet"
+rpc_url = "<mainnet Soroban RPC provider, chosen before promotion>"
+network_passphrase = "Public Global Stellar Network ; September 2015"
+identity = "susu-mainnet"
+mainnet_gated = true
+# Not deployed. See deployment-checklist.md, section 5, before promoting.

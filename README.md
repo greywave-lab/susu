@@ -24,13 +24,13 @@ verifiable on-chain.
 
 ## Repository layout
 
-| Path | What it is | Docs |
-|---|---|---|
-| [`contracts/`](contracts) | Soroban (Rust) contracts: a factory and one group contract per circle | [`contracts/README.md`](contracts/README.md) |
-| [`backend/`](backend) | NestJS indexer and read API that mirrors on-chain state | [`backend/README.md`](backend/README.md) |
-| [`webapp/`](webapp) | Next.js frontend | [`webapp/README.md`](webapp/README.md) |
-| [`docs/`](docs) | Original project spec and the first demo video | [`docs/SUSU_PROJECT_SPEC.md`](docs/SUSU_PROJECT_SPEC.md) |
-| [`.github/workflows/`](.github/workflows) | CI: one workflow per app | see **CI** below |
+| Path                                      | What it is                                                            | Docs                                                     |
+| ----------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------- |
+| [`contracts/`](contracts)                 | Soroban (Rust) contracts: a factory and one group contract per circle | [`contracts/README.md`](contracts/README.md)             |
+| [`backend/`](backend)                     | NestJS indexer and read API that mirrors on-chain state               | [`backend/README.md`](backend/README.md)                 |
+| [`webapp/`](webapp)                       | Next.js frontend                                                      | [`webapp/README.md`](webapp/README.md)                   |
+| [`docs/`](docs)                           | Original project spec and the first demo video                        | [`docs/SUSU_PROJECT_SPEC.md`](docs/SUSU_PROJECT_SPEC.md) |
+| [`.github/workflows/`](.github/workflows) | CI: one workflow per app                                              | see **CI** below                                         |
 
 ## Quick start
 
@@ -49,18 +49,23 @@ cd webapp && pnpm install && pnpm dev
 
 ## Contract IDs / transaction hashes
 
-<!-- TODO: fill in after chore/contracts-testnet-deploy -->
+Deployed to **Stellar testnet** on 2026-12-23 (ledger 6406012).
 
-- **Network:** _TBD_
-- **Factory contract ID:** _TBD_
-- **Example transactions:** _TBD_
+| What              | Value                                                                                                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Factory contract  | [`CB6LZHKCPFA3CJYGVKQHTDK75HQBXFQGUJ37RCZBWYJ7ITBSNMMDX3BH`](https://stellar.expert/explorer/testnet/contract/CB6LZHKCPFA3CJYGVKQHTDK75HQBXFQGUJ37RCZBWYJ7ITBSNMMDX3BH)                                                  |
+| Group code (hash) | `7f25bbcc0107e405dd42d140c263a390deaffe2f79a5269950ad46a62193ae80`                                                                                                                                                       |
+| Factory deploy tx | [`9d0c8c6a…19dd`](https://stellar.expert/explorer/testnet/tx/9d0c8c6acd90fbf0c4c69ac3e5a132fb47c9ddf5446c8d24551363ad194319dd)                                                                                           |
+| Group code upload | [`f748a72c…82cf`](https://stellar.expert/explorer/testnet/tx/f748a72cd6509f08355524bbac8d7ddd401ab8af9deec1daa43f970766af82cf)                                                                                           |
+| Example circle    | [`CDBQFS76SVLV6WLTQ55NFZ75OXQGXHJDDR6V2WJNRBEQNOM3Y7EINC2S`](https://stellar.expert/explorer/testnet/contract/CDBQFS76SVLV6WLTQ55NFZ75OXQGXHJDDR6V2WJNRBEQNOM3Y7EINC2S): an invite-only circle run end to end on testnet |
+
+How it was deployed and verified: [`contracts/documentation/`](contracts/documentation).
 
 ## Current status
 
-- **Contracts:** the factory and group contracts have their full interface,
-  errors, events, storage and access control in place, with passing tests. The
-  membership, rotation and `create_group` behaviour is specified as tests and is
-  being implemented next. Not deployed yet.
+- **Contracts:** the factory and group contracts are implemented and tested,
+  including first contribution due dates and invite-only circles, and are
+  deployed to testnet and verified end to end there (see above).
 - **Backend:** the indexer and read API compile and pass their tests against
   mocks, but haven't run against a live chain or database yet. Moving to Prisma
   migrations on Supabase Postgres, wallet sign-in, and Docker on Render.
