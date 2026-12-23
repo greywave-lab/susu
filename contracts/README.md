@@ -10,7 +10,7 @@ The backend only mirrors their state.
 |---|---|---|
 | [`susu-factory`](susu-factory) | Contract | Deploys one `susu-group` contract per savings circle and keeps a registry of them. Never holds members' money. |
 | [`susu-group`](susu-group) | Contract | One savings circle: members, stakes, contributions, the payout rotation and slashing. |
-| [`susu-types`](susu-types) | Library | The types and constants both contracts share (`GroupConfig`, config limits, storage TTLs). |
+| [`susu-types`](susu-types) | Library | The types and constants both contracts share (`GroupConfig` with its optional first due date and invite-only flag, config limits, storage TTLs). |
 
 ## How they fit together
 
