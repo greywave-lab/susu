@@ -11,7 +11,7 @@ export class PrismaContributionRepository extends ContributionRepository {
   }
 
   async listByCycle(circleAddress: string, cycleNumber: number) {
-    const rows = await this.prisma.contribution.findMany({
+    const rows = await this.prisma.db.contribution.findMany({
       where: { circleAddress, cycleNumber },
       orderBy: { createdAt: 'asc' },
     });
@@ -20,6 +20,6 @@ export class PrismaContributionRepository extends ContributionRepository {
 
   async record(contribution: Contribution) {
     // skipDuplicates makes a repeat of the same (circle, cycle, wallet) a no-op.
-    await this.prisma.contribution.createMany({ data: [contribution], skipDuplicates: true });
+    await this.prisma.db.contribution.createMany({ data: [contribution], skipDuplicates: true });
   }
 }
