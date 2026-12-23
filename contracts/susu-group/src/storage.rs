@@ -8,7 +8,8 @@
 //!   state, and the member list. The list is capped at
 //!   `susu_types::MAX_MEMBERS`, so it stays small.
 //! - Persistent storage (one entry per key): each member's standing, each
-//!   cycle, and each (cycle, member) contribution.
+//!   cycle, each (cycle, member) contribution, and each invite to an
+//!   invite-only circle.
 
 use crate::types::{CycleState, GroupState, MemberState};
 use soroban_sdk::{contracttype, Address, Env, Vec};
@@ -36,6 +37,8 @@ pub enum DataKey {
     Cycle(u32),
     /// Whether a member has paid for a cycle: (cycle number, member).
     Contribution(u32, Address),
+    /// Whether an address is invited to join an invite-only circle.
+    Invited(Address),
 }
 
 /// Extends the contract instance's TTL. Call once per state-changing entry point.
@@ -120,6 +123,20 @@ pub fn set_contributed(env: &Env, cycle: u32, member: &Address) {
 
 pub fn has_contributed(env: &Env, cycle: u32, member: &Address) -> bool {
     get_persistent(env, &DataKey::Contribution(cycle, member.clone())).unwrap_or(false)
+}
+
+pub fn set_invited(env: &Env, member: &Address) {
+    set_persistent(env, &DataKey::Invited(member.clone()), &true);
+}
+
+pub fn remove_invited(env: &Env, member: &Address) {
+    env.storage()
+        .persistent()
+        .remove(&DataKey::Invited(member.clone()));
+}
+
+pub fn is_invited(env: &Env, member: &Address) -> bool {
+    get_persistent(env, &DataKey::Invited(member.clone())).unwrap_or(false)
 }
 
 // ----- Helpers -----
