@@ -62,6 +62,8 @@ impl<'a> Setup<'a> {
             contribution_amount: AMOUNT,
             cycle_duration: DURATION,
             max_members,
+            first_due: None,
+            invite_only: false,
         };
         (config, StellarAssetClient::new(self.env, &sac.address()))
     }
