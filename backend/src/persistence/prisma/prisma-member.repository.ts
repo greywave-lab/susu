@@ -11,7 +11,7 @@ export class PrismaMemberRepository extends MemberRepository {
   }
 
   async listByCircle(circleAddress: string) {
-    const rows = await this.prisma.member.findMany({
+    const rows = await this.prisma.db.member.findMany({
       where: { circleAddress },
       orderBy: { position: 'asc' },
     });
@@ -19,7 +19,7 @@ export class PrismaMemberRepository extends MemberRepository {
   }
 
   async listByWallet(walletAddress: string) {
-    const rows = await this.prisma.member.findMany({ where: { walletAddress } });
+    const rows = await this.prisma.db.member.findMany({ where: { walletAddress } });
     return rows.map(toMember);
   }
 
@@ -31,7 +31,7 @@ export class PrismaMemberRepository extends MemberRepository {
       missedCount: member.missedCount,
       joinedAt: member.joinedAt,
     };
-    await this.prisma.member.upsert({
+    await this.prisma.db.member.upsert({
       where: {
         circleAddress_walletAddress: {
           circleAddress: member.circleAddress,
@@ -48,6 +48,6 @@ export class PrismaMemberRepository extends MemberRepository {
   }
 
   async remove(circleAddress: string, walletAddress: string) {
-    await this.prisma.member.deleteMany({ where: { circleAddress, walletAddress } });
+    await this.prisma.db.member.deleteMany({ where: { circleAddress, walletAddress } });
   }
 }
