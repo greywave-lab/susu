@@ -11,14 +11,14 @@ export class PrismaUserRepository extends UserRepository {
   }
 
   async findByWallet(walletAddress: string) {
-    const row = await this.prisma.user.findUnique({ where: { walletAddress } });
+    const row = await this.prisma.db.user.findUnique({ where: { walletAddress } });
     return row ? toUser(row) : null;
   }
 
   async upsert({ walletAddress, displayName, avatarPath }: UserProfile) {
     // `undefined` fields are left unchanged; `null` clears them.
     const fields = { displayName, avatarPath };
-    const row = await this.prisma.user.upsert({
+    const row = await this.prisma.db.user.upsert({
       where: { walletAddress },
       create: { walletAddress, ...fields },
       update: fields,
