@@ -3251,3 +3251,252 @@ main {
   font-size: 12px;
   text-align: center;
 }
+
+/* ---- Contract-driven screens: actions, members, invites, record ---- */
+
+.connect-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 1rem 1.1rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--muted-foreground);
+}
+
+.connect-prompt p {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.form-error {
+  margin: 0.5rem 0 0;
+  color: var(--terra);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.card-note {
+  margin: 0.75rem 0 0;
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.action-list {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1.1rem;
+}
+
+.action-blocked {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.action-blocked svg {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.join-blocked {
+  margin: 1.25rem 0 0.75rem;
+}
+
+.quiet-button.full {
+  width: 100%;
+  justify-content: center;
+}
+
+.member-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member-row {
+  display: grid;
+  grid-template-columns: 1.6rem auto 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.member-position {
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.member-copy {
+  display: grid;
+  min-width: 0;
+}
+
+.member-copy strong {
+  overflow: hidden;
+  font-size: 0.92rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-copy small {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+}
+
+.member-status {
+  color: var(--muted-foreground);
+  font-size: 0.78rem;
+  text-align: right;
+}
+
+@media (max-width: 520px) {
+  .member-row {
+    grid-template-columns: 1.4rem auto 1fr;
+  }
+
+  .member-status {
+    grid-column: 3;
+    text-align: left;
+  }
+}
+
+.invites-panel .count {
+  margin-left: 0.35rem;
+  color: var(--muted-foreground);
+  font-size: 0.9em;
+}
+
+.invite-form {
+  display: grid;
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+
+.invite-form textarea {
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 0.25rem);
+  background: var(--paper);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.85rem;
+  resize: vertical;
+}
+
+.invite-form .primary-button {
+  justify-self: start;
+}
+
+.invite-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invite-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 0.25rem);
+  background: var(--card);
+}
+
+.invite-list small {
+  flex: 1;
+  color: var(--muted-foreground);
+}
+
+.invite-list .text-link {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.form-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.form-toggle input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-top: 0.15rem;
+  accent-color: var(--primary);
+}
+
+.form-toggle span {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.form-toggle small {
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}
+
+.created-card {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.invite-link {
+  overflow-wrap: anywhere;
+  padding: 0.6rem 0.75rem;
+  border-radius: calc(var(--radius) - 0.25rem);
+  background: var(--muted);
+  font-size: 0.8rem;
+}
+
+.record-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 1.25rem 0;
+}
+
+.record-grid > div {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.record-grid strong {
+  font-size: 1.2rem;
+}
+
+@media (max-width: 640px) {
+  .record-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
