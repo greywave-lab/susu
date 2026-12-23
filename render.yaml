@@ -57,17 +57,22 @@ services:
         value: '3600'
       - key: COOKIE_SECURE
         value: 'true'
-      # Render's proxy is one hop. Set 2 once the webapp's /api proxy calls in.
+      # Proxy hops in front of the app: Render's proxy plus the webapp's /api
+      # proxy on Vercel, so rate limits see the real client IP.
       - key: TRUST_PROXY
-        value: '1'
+        value: '2'
       # ----- Indexer -----
       - key: INDEXER_ENABLED
         value: 'true'
       - key: STELLAR_RPC_URL
         value: https://soroban-testnet.stellar.org
-      # The deployed susu-factory contract (C...). The indexer idles until set.
+      # The susu-factory contract deployed on testnet (public, not a secret).
+      # Deployed 2026-12-23 in ledger 6406012; see contracts/README.md.
       - key: FACTORY_CONTRACT_ID
-        sync: false
+        value: CB6LZHKCPFA3CJYGVKQHTDK75HQBXFQGUJ37RCZBWYJ7ITBSNMMDX3BH
+      # Start indexing at the factory's deploy ledger: nothing before it matters.
+      - key: INDEXER_START_LEDGER
+        value: '6406012'
       - key: INDEXER_POLL_INTERVAL_MS
         value: '10000'
       - key: INDEXER_BATCH_SIZE
