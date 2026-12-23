@@ -15,6 +15,9 @@ fn error_codes_are_stable() {
         (GroupError::AlreadyContributed, 7),
         (GroupError::CycleNotReady, 8),
         (GroupError::CycleNotFound, 9),
+        (GroupError::NotInvited, 10),
+        (GroupError::NotInviteOnly, 11),
+        (GroupError::TooManyInvites, 12),
     ];
     for (error, code) in expected {
         assert_eq!(error as u32, code, "{error:?}");
