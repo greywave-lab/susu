@@ -4,21 +4,38 @@ import { useState } from 'react';
 import {
   ArrowDownLeft,
   ChevronDown,
+  CirclePlay,
   ExternalLink,
+  Flag,
   Gift,
+  LogOut,
+  Mail,
+  MailX,
+  RotateCw,
   ShieldAlert,
-  ShieldCheck,
+  Sparkles,
+  UserPlus,
+  type LucideIcon,
 } from 'lucide-react';
-import type { ActivityEntry, ActivityKind } from '@/lib/domain/types';
+import type { ActivityEntry, ActivityKind } from '@/lib/activity';
+import { transactionUrl } from '@/lib/stellar/explorer';
 
-const KIND_STYLE: Record<ActivityKind, { icon: typeof Gift; tone: string }> = {
+const KIND_STYLE: Record<ActivityKind, { icon: LucideIcon; tone: string }> = {
+  joined: { icon: UserPlus, tone: 'indigo' },
+  left: { icon: LogOut, tone: 'muted' },
+  invited: { icon: Mail, tone: 'indigo' },
+  revoked: { icon: MailX, tone: 'muted' },
+  started: { icon: CirclePlay, tone: 'gold' },
+  cycle: { icon: RotateCw, tone: 'muted' },
   contribution: { icon: ArrowDownLeft, tone: 'terra' },
-  payout: { icon: Gift, tone: 'gold' },
-  cycle_completed: { icon: ShieldCheck, tone: 'muted' },
   penalty: { icon: ShieldAlert, tone: 'indigo' },
+  payout: { icon: Gift, tone: 'gold' },
+  completed: { icon: Flag, tone: 'gold' },
+  created: { icon: Sparkles, tone: 'indigo' },
+  other: { icon: RotateCw, tone: 'muted' },
 };
 
-/** An icon-coded timeline of on-chain events, each with a "Verify on-chain" disclosure. */
+/** A timeline of contract events, each with a "Verify on-chain" disclosure. */
 export function ActivityFeed({ entries }: { entries: ActivityEntry[] }) {
   const [open, setOpen] = useState<string | null>(null);
 
@@ -51,12 +68,12 @@ export function ActivityFeed({ entries }: { entries: ActivityEntry[] }) {
             {expanded && (
               <div className="inline-verify">
                 <span>
-                  Transaction <code>{entry.txHash}</code>
+                  Transaction <code>{`${entry.txHash.slice(0, 6)}…${entry.txHash.slice(-4)}`}</code>
                 </span>
                 <span>
-                  Ledger <code>{entry.ledger}</code>
+                  Ledger <code>{entry.ledger.toLocaleString('en-US')}</code>
                 </span>
-                <a href="#chain" onClick={(e) => e.preventDefault()}>
+                <a href={transactionUrl(entry.txHash)} target="_blank" rel="noreferrer">
                   Open explorer <ExternalLink size={12} />
                 </a>
               </div>
