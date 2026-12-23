@@ -91,6 +91,33 @@ export const envSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   /** Serves the Swagger UI at /docs and the OpenAPI JSON at /docs/json. */
   API_DOCS_ENABLED: envBoolean.default(true),
+
+  // ----- Indexer -----
+
+  /** Turns on the chain indexer. Off by default so tests and local runs stay quiet. */
+  INDEXER_ENABLED: envBoolean.default(false),
+  /** Soroban RPC the indexer reads from. Defaults to the public testnet RPC. */
+  STELLAR_RPC_URL: z.url().default('https://soroban-testnet.stellar.org'),
+  /** The susu-factory contract to follow (C...). The indexer idles without it. */
+  FACTORY_CONTRACT_ID: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || undefined)
+    .refine(
+      (value) => value === undefined || StrKey.isValidContract(value),
+      'must be a Stellar contract address (C...)',
+    ),
+  /**
+   * First ledger to read on a fresh database, e.g. the factory's deploy
+   * ledger. Defaults to about a day back, within the RPC's retention.
+   */
+  INDEXER_START_LEDGER: z.coerce.number().int().positive().optional(),
+  /** How often to poll for new events, in ms. */
+  INDEXER_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).default(10_000),
+  /** Events per RPC page (getEvents limit). */
+  INDEXER_BATCH_SIZE: z.coerce.number().int().min(1).max(10_000).default(200),
+  /** How often the check job re-reads unfinished circles from the chain, in ms. */
+  RECONCILE_INTERVAL_MS: z.coerce.number().int().min(10_000).default(300_000),
 });
 
 export type Env = z.infer<typeof envSchema>;
