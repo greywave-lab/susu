@@ -4,7 +4,6 @@ import Link from 'next/link';
 import {
   ArrowUpRight,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleHelp,
@@ -14,9 +13,23 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
-import type { CircleSummary } from '@/lib/domain/types';
-import { sampleMembers } from '@/lib/sample-data';
+import { useState, type ReactNode } from 'react';
+import { who } from '@/lib/activity';
+import { currentCycle } from '@/lib/circles/rules';
+import {
+  circleColor,
+  circleSubtitle,
+  circleTitle,
+  contributionLabel,
+  potLabel,
+  rotation,
+  statusLabel,
+  tokenSymbol,
+} from '@/lib/circles/view';
+import type { Circle, GroupDetail, Member } from '@/lib/domain/types';
+import { formatAmount, formatTimeUntil } from '@/lib/format';
+import { shortAddress } from '@/lib/stellar/address';
+import { transactionUrl } from '@/lib/stellar/explorer';
 
 export function Logo({ inverse = false }: { inverse?: boolean }) {
   return (
@@ -37,15 +50,34 @@ export function Logo({ inverse = false }: { inverse?: boolean }) {
   );
 }
 
-export function AvatarStack({ count = 5 }: { count?: number }) {
+const AVATAR_COLORS = ['avatar-indigo', 'avatar-gold', 'avatar-terra', 'avatar-slate'];
+
+/** A wallet's avatar: two characters of its address, in a colour picked from it. */
+export function avatarFor(address: string): { initials: string; color: string } {
+  let hash = 0;
+  for (const char of address) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return { initials: address.slice(1, 3), color: AVATAR_COLORS[hash % AVATAR_COLORS.length] };
+}
+
+export function Avatar({ address }: { address: string }) {
+  const { initials, color } = avatarFor(address);
+  return <span className={`avatar ${color}`}>{initials}</span>;
+}
+
+/** Up to five member avatars, then "+N". */
+export function AvatarStack({ addresses, count }: { addresses: string[]; count?: number }) {
+  const total = count ?? addresses.length;
   return (
-    <div className="avatar-stack" aria-label={`${count} circle members`}>
-      {sampleMembers.slice(0, Math.min(count, 5)).map((m, i) => (
-        <span key={m.initials} className={`avatar ${m.color}`} style={{ zIndex: 8 - i }}>
-          {m.initials}
-        </span>
-      ))}
-      {count > 5 && <span className="avatar avatar-more">+{count - 5}</span>}
+    <div className="avatar-stack" aria-label={`${total} circle members`}>
+      {addresses.slice(0, 5).map((address, i) => {
+        const { initials, color } = avatarFor(address);
+        return (
+          <span key={address} className={`avatar ${color}`} style={{ zIndex: 8 - i }}>
+            {initials}
+          </span>
+        );
+      })}
+      {total > 5 && <span className="avatar avatar-more">+{total - 5}</span>}
     </div>
   );
 }
@@ -65,33 +97,49 @@ export function BackLink({
   );
 }
 
-export function GroupCard({ group }: { group: CircleSummary }) {
+/** A circle in a list: its terms, status, members and pot. */
+export function GroupCard({
+  circle,
+  members,
+  badge,
+}: {
+  circle: Circle;
+  /** Member addresses, when known, for the avatar row. */
+  members?: string[];
+  badge?: string;
+}) {
   return (
-    <Link href={`/groups/${group.id}`} className="group-card">
+    <Link href={`/groups/${circle.address}`} className="group-card">
       <div className="group-card-top">
-        <div className={`group-symbol symbol-${group.color}`}>
+        <div className={`group-symbol symbol-${circleColor(circle.address)}`}>
           <Users size={19} />
         </div>
-        {group.isYourTurn && (
+        {badge && (
           <span className="turn-badge">
             <span />
-            Your turn
+            {badge}
           </span>
         )}
       </div>
-      <h3>{group.name}</h3>
+      <h3>{circleTitle(circle)}</h3>
       <p className="group-sub">
-        {group.memberCount} members <span>·</span> {group.amountLabel} / cycle
+        {circleSubtitle(circle)} <span>·</span> {circle.memberCount}/{circle.maxMembers} members
+        {circle.inviteOnly && (
+          <>
+            {' '}
+            <span>·</span> Invite-only
+          </>
+        )}
       </p>
-      <AvatarStack count={group.memberCount} />
+      <AvatarStack addresses={members ?? []} count={circle.memberCount} />
       <div className="group-card-bottom">
         <div>
-          <span className="eyebrow">Current pot</span>
-          <strong>{group.potLabel}</strong>
+          <span className="eyebrow">Pot per cycle</span>
+          <strong>{potLabel(circle)}</strong>
         </div>
         <div className="countdown">
-          <span className="eyebrow">Next payout in</span>
-          <strong>{group.nextPayoutLabel}</strong>
+          <span className="eyebrow">Status</span>
+          <strong>{statusLabel(circle)}</strong>
         </div>
         <ChevronRight className="card-chevron" size={17} />
       </div>
@@ -99,82 +147,118 @@ export function GroupCard({ group }: { group: CircleSummary }) {
   );
 }
 
-export function ContributionSheet({
-  open,
-  onClose,
-  onSuccess,
-  amount = '50 XLM',
-}: {
+export interface TxSheetProps {
   open: boolean;
-  onClose: () => void;
-  onSuccess?: () => void;
+  /** Small heading, e.g. the circle's title. */
+  eyebrow: string;
+  title: string;
+  /** The amount this transaction moves, if any. */
   amount?: string;
-}) {
-  const [confirmed, setConfirmed] = useState(false);
+  /** What the transaction does, in plain words. */
+  note: ReactNode;
+  confirmLabel: string;
+  /** Submits the transaction; resolves with its hash. */
+  onConfirm: () => Promise<{ hash: string }>;
+  onClose: () => void;
+  /** Called after a successful transaction, when the sheet is dismissed. */
+  onDone?: () => void;
+}
+
+/** Confirms a contract call, submits it, and shows the transaction reference. */
+export function TxSheet({
+  open,
+  eyebrow,
+  title,
+  amount,
+  note,
+  confirmLabel,
+  onConfirm,
+  onClose,
+  onDone,
+}: TxSheetProps) {
+  const [state, setState] = useState<
+    | { step: 'review' }
+    | { step: 'sending' }
+    | { step: 'done'; hash: string }
+    | { step: 'failed'; message: string }
+  >({ step: 'review' });
   if (!open) return null;
+
+  const close = () => {
+    const done = state.step === 'done';
+    setState({ step: 'review' });
+    onClose();
+    if (done) onDone?.();
+  };
+
   return (
     <div
       className="modal-backdrop"
       role="presentation"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-          setConfirmed(false);
-        }
+        if (e.target === e.currentTarget) close();
       }}
     >
       <section
         className="contribute-sheet"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="contribute-title"
+        aria-labelledby="tx-title"
       >
-        <button
-          className="modal-close"
-          onClick={() => {
-            onClose();
-            setConfirmed(false);
-          }}
-          aria-label="Close"
-        >
+        <button className="modal-close" onClick={close} aria-label="Close">
           <X size={18} />
         </button>
         <div className="sheet-handle" />
-        <span className="eyebrow">SUNDAY BEST CIRCLE</span>
-        <h2 id="contribute-title">{confirmed ? 'Contribution queued' : 'Your contribution'}</h2>
-        {confirmed ? (
+        <span className="eyebrow">{eyebrow}</span>
+        <h2 id="tx-title">{state.step === 'done' ? 'Transaction submitted' : title}</h2>
+        {state.step === 'done' ? (
           <div className="success-state">
             <div className="success-icon">
               <Check size={23} />
             </div>
-            <p>Your contribution is awaiting wallet confirmation.</p>
-            <div className="skeleton-line" />
-            <div className="skeleton-line short" />
-            <button
-              className="primary-button full"
-              onClick={() => {
-                onClose();
-                setConfirmed(false);
-                onSuccess?.();
-              }}
-            >
+            <p>
+              Transaction <code>{shortAddress(state.hash)}</code>
+            </p>
+            <button className="primary-button full" onClick={close}>
               Done
             </button>
           </div>
         ) : (
           <>
-            <div className="amount-tile">
-              <strong>{amount}</strong>
-              <span>≈ $62.50 USD</span>
-            </div>
+            {amount && (
+              <div className="amount-tile">
+                <strong>{amount}</strong>
+              </div>
+            )}
             <div className="sheet-note">
               <ShieldCheck size={17} />
-              <span>Your contribution will be held securely until the payout cycle closes.</span>
+              <span>{note}</span>
             </div>
-            <button className="primary-button full" onClick={() => setConfirmed(true)}>
-              Confirm contribution <ArrowUpRight size={17} />
+            {state.step === 'failed' && (
+              <p className="form-error" role="alert">
+                {state.message}
+              </p>
+            )}
+            <button
+              className="primary-button full"
+              disabled={state.step === 'sending'}
+              onClick={async () => {
+                setState({ step: 'sending' });
+                try {
+                  const { hash } = await onConfirm();
+                  setState({ step: 'done', hash });
+                } catch (error) {
+                  setState({
+                    step: 'failed',
+                    message: error instanceof Error ? error.message : 'The transaction failed.',
+                  });
+                }
+              }}
+            >
+              {state.step === 'sending' ? 'Waiting for the wallet…' : confirmLabel}{' '}
+              <ArrowUpRight size={17} />
             </button>
-            <p className="fine-print">You&apos;ll review and approve this in your wallet.</p>
+            <p className="fine-print">You&apos;ll review and sign this in your wallet.</p>
           </>
         )}
       </section>
@@ -191,7 +275,7 @@ export function SectionHeading({
   eyebrow?: string;
   title: string;
   description?: string;
-  action?: React.ReactNode;
+  action?: ReactNode;
 }) {
   return (
     <div className="section-heading">
@@ -205,37 +289,27 @@ export function SectionHeading({
   );
 }
 
-export function VerifyLink({ label = 'Verify on-chain' }: { label?: string }) {
-  return (
-    <details className="verify-details">
-      <summary>
-        {label}
-        <ChevronDown size={14} />
-      </summary>
-      <div className="verify-content">
-        <span>Transaction reference</span>
-        <code>GAB7...KQ92</code>
-        <a href="#transaction-reference" onClick={(e) => e.preventDefault()}>
-          View explorer <ExternalLink size={12} />
-        </a>
-      </div>
-    </details>
-  );
-}
-
-export function CopyAddress() {
+/** Copies a full address and shows it shortened. */
+export function CopyAddress({
+  address,
+  label = 'Copy address',
+}: {
+  address: string;
+  label?: string;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       className="copy-address"
       onClick={() => {
+        void navigator.clipboard?.writeText(address).catch(() => {});
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1600);
       }}
     >
-      <span>GDC3...9XLM...4K2</span>
+      <span>{shortAddress(address)}</span>
       {copied ? <Check size={15} /> : <Copy size={15} />}
-      <span className="sr-only">{copied ? 'Copied' : 'Copy wallet address'}</span>
+      <span className="sr-only">{copied ? 'Copied' : label}</span>
     </button>
   );
 }
@@ -249,11 +323,63 @@ export function PageNotice({ text }: { text: string }) {
   );
 }
 
-export function SmallLink({ href, children }: { href: string; children: React.ReactNode }) {
+export function ExplorerLink({ hash, children }: { hash: string; children: ReactNode }) {
   return (
-    <Link className="text-link" href={href}>
-      {children}
-      <ArrowUpRight size={15} />
-    </Link>
+    <a href={transactionUrl(hash)} target="_blank" rel="noreferrer">
+      {children} <ExternalLink size={12} />
+    </a>
   );
 }
+
+/** One member's standing: received the pot, receiving now, missed payments. */
+function memberStatus(circle: GroupDetail, member: Member): string {
+  const cycle = currentCycle(circle);
+  if (member.paidOut) return 'Received the pot';
+  if (cycle?.recipientAddress === member.walletAddress) return 'Receiving this cycle';
+  if (circle.status === 'forming') return `Payout #${member.position + 1}`;
+  return 'Waiting';
+}
+
+/** Members in payout order (sign-up order), with stake and missed payments. */
+export function MembersList({ circle, viewer }: { circle: GroupDetail; viewer: string | null }) {
+  const symbol = tokenSymbol(circle);
+  return (
+    <ol className="member-list" aria-label="Members in payout order">
+      {rotation(circle).map((member) => (
+        <li key={member.walletAddress} className="member-row">
+          <span className="member-position">{member.position + 1}</span>
+          <Avatar address={member.walletAddress} />
+          <span className="member-copy">
+            <strong>
+              {who(member.walletAddress, viewer)}
+              {member.walletAddress === circle.initiatorAddress && <small> · creator</small>}
+            </strong>
+            <small>
+              Stake {formatAmount(member.stake, symbol)}
+              {member.missedCount > 0 &&
+                ` · missed ${member.missedCount} ${member.missedCount === 1 ? 'payment' : 'payments'}`}
+            </small>
+          </span>
+          <span className="member-status">{memberStatus(circle, member)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** "Due in 2 days, 4 hrs" for the current cycle, or the first due date while forming. */
+export function deadlineLabel(circle: GroupDetail, now: Date = new Date()): string {
+  const cycle = currentCycle(circle);
+  if (cycle) {
+    const left = formatTimeUntil(new Date(cycle.deadline), now);
+    return left === 'Now' ? 'Deadline passed' : left;
+  }
+  if (circle.status === 'forming') {
+    if (!circle.firstDue) return 'Starts when full';
+    const left = formatTimeUntil(new Date(circle.firstDue), now);
+    return left === 'Now' ? 'First due date passed' : `First due in ${left}`;
+  }
+  return 'Completed';
+}
+
+export { contributionLabel };
