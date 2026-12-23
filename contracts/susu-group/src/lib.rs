@@ -13,7 +13,7 @@
 //! - [`storage`]: storage keys (`DataKey`) and typed accessors
 //! - [`events`]: every event the contract publishes
 //! - [`access`]: roles and authorization checks
-//! - [`membership`]: joining, leaving and starting (while forming)
+//! - [`membership`]: joining, leaving, inviting and starting (while forming)
 //! - [`rotation`]: contributions, settling cycles, slashing and completion
 //! - [`token`]: moving the circle's token in and out
 #![no_std]
