@@ -6,6 +6,8 @@ import { PrismaCircleRepository } from '../src/persistence/prisma/prisma-circle.
 import { PrismaContributionRepository } from '../src/persistence/prisma/prisma-contribution.repository.js';
 import { PrismaCycleRepository } from '../src/persistence/prisma/prisma-cycle.repository.js';
 import { PrismaIndexerCursorRepository } from '../src/persistence/prisma/prisma-indexer-cursor.repository.js';
+import { PrismaInviteRepository } from '../src/persistence/prisma/prisma-invite.repository.js';
+import { PrismaTransactor } from '../src/persistence/prisma/prisma-transactor.js';
 import { PrismaMemberRepository } from '../src/persistence/prisma/prisma-member.repository.js';
 import { PrismaUserRepository } from '../src/persistence/prisma/prisma-user.repository.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -159,5 +161,52 @@ describe('Prisma repositories (integration)', () => {
       repo.consume(live.nonce, wallet, now),
     ]);
     expect(results.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('circles: round-trips firstDue and inviteOnly, and the public list hides invite-only', async () => {
+    const circle = await seedCircle({
+      firstDue: new Date('2027-01-05T09:00:00Z'),
+      inviteOnly: true,
+    });
+    const repo = new PrismaCircleRepository(prisma);
+
+    expect(await repo.findByAddress(circle.address)).toEqual(circle);
+    const listed = await repo.list({ limit: 100, offset: 0 });
+    expect(listed.some((c) => c.address === circle.address)).toBe(false);
+    expect(await repo.listAddresses()).toContain(circle.address);
+  });
+
+  it('invites: invite, revoke and re-invite', async () => {
+    const circle = await seedCircle({ inviteOnly: true });
+    const repo = new PrismaInviteRepository(prisma);
+    const wallet = accountAddress();
+
+    await repo.invite(circle.address, wallet, new Date('2026-12-20T00:00:00Z'));
+    expect((await repo.listActive(circle.address)).map((i) => i.walletAddress)).toEqual([wallet]);
+    await repo.revoke(circle.address, wallet, new Date('2026-12-21T00:00:00Z'));
+    expect(await repo.listActive(circle.address)).toEqual([]);
+    await repo.invite(circle.address, wallet, new Date('2026-12-22T00:00:00Z'));
+    expect(await repo.listActive(circle.address)).toHaveLength(1);
+  });
+
+  it('transactor: repository writes inside run roll back together on failure', async () => {
+    const circle = await seedCircle();
+    const events = new PrismaChainEventRepository(prisma);
+    const circles = new PrismaCircleRepository(prisma);
+    const event = aChainEvent({ circleAddress: circle.address, contractAddress: circle.address });
+
+    await expect(
+      new PrismaTransactor(prisma).run(async () => {
+        await events.record(event);
+        await circles.upsert({ ...circle, status: 'active' });
+        throw new Error('projection failed');
+      }),
+    ).rejects.toThrow('projection failed');
+
+    expect(await events.listByCircle(circle.address, 10)).toEqual([]);
+    expect((await circles.findByAddress(circle.address))?.status).toBe('forming');
+
+    await new PrismaTransactor(prisma).run(() => events.record(event));
+    expect(await events.listByCircle(circle.address, 10)).toHaveLength(1);
   });
 });
