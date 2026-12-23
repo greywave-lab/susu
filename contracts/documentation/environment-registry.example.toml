@@ -1,0 +1,60 @@
+# Susu environment registry: schema example
+#
+# Copy the shape below for each network in environment-registry.toml.
+# Every field is required unless marked optional.
+
+version = 1
+application = "susu"
+
+# Replace "example_network" with the network name (testnet, mainnet).
+[environments.example_network]
+network = "<testnet | mainnet>"
+rpc_url = "<Soroban RPC URL>"
+network_passphrase = "<network passphrase>"
+identity = "<stellar CLI identity that deployed>"
+mainnet_gated = true                 # true for mainnet: promotion needs the checklist
+native_xlm_sac = "<C... address of the native XLM Stellar Asset Contract>"
+
+[environments.example_network.toolchain]
+stellar_cli = "<version>"
+rust = "<version, from contracts/rust-toolchain.toml>"
+soroban_sdk = "<version, from contracts/Cargo.lock>"
+target = "wasm32v1-none"
+
+# The group code: uploaded, never deployed directly.
+[[environments.example_network.contracts]]
+name = "susu-group"
+kind = "uploaded-wasm"
+wasm_hash = "<64 hex chars, printed by `stellar contract upload`>"
+wasm_size_bytes = 0
+upload_tx_hash = "<tx hash>"
+upload_ledger = 0
+uploaded_at = "<ISO 8601 UTC>"
+uploaded_by = "<identity>"
+explorer_url = "<stellar.expert tx link>"
+
+# The factory: deployed once per network.
+[[environments.example_network.contracts]]
+name = "susu-factory"
+kind = "contract"
+alias = "susu-factory"               # optional: the CLI alias used locally
+contract_id = "<C... contract ID printed by `stellar contract deploy`>"
+wasm_hash = "<factory wasm hash>"
+wasm_size_bytes = 0
+admin_addresses = ["<G... admin>"]
+init_params = { admin = "<G... admin>", group_wasm_hash = "<susu-group wasm_hash above>" }
+upload_tx_hash = "<tx hash of the factory wasm upload>"
+upload_ledger = 0
+deploy_tx_hash = "<tx hash of the deployment>"
+deploy_ledger = 0                    # becomes INDEXER_START_LEDGER
+deployed_at = "<ISO 8601 UTC>"
+deployed_by = "<identity>"
+explorer_url = "<stellar.expert contract link>"
+lab_url = "<lab.stellar.org contract link>"
+notes = "<what was deployed and why; link the verification report>"
+
+# Values the backend reads from its environment.
+[environments.example_network.backend]
+FACTORY_CONTRACT_ID = "<factory contract_id>"
+INDEXER_START_LEDGER = 0             # the factory's deploy_ledger
+STELLAR_RPC_URL = "<rpc_url>"
