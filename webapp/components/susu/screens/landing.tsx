@@ -1,16 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowDownLeft, ArrowRight, Coins, Gift, ShieldCheck, Users } from 'lucide-react';
+import { ArrowRight, Coins, Gift, ShieldCheck, Users } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
-
-/** Decorative avatars for the hero illustration. */
-const ILLUSTRATION = [
-  { initials: 'AM', color: 'avatar-indigo' },
-  { initials: 'KO', color: 'avatar-gold' },
-  { initials: 'AJ', color: 'avatar-terra' },
-  { initials: 'LN', color: 'avatar-slate' },
-];
 
 export function LandingScreen() {
   return (
@@ -38,23 +30,9 @@ export function LandingScreen() {
               Built on Stellar
             </span>
           </div>
-          <div className="hero-proof">
-            <div className="proof-avatars">
-              {ILLUSTRATION.map((m) => (
-                <span key={m.initials} className={`avatar ${m.color}`}>
-                  {m.initials}
-                </span>
-              ))}
-            </div>
-            <span>
-              People grow further,
-              <br />
-              when they grow together.
-            </span>
-          </div>
         </div>
-        <div className="landing-art">
-          <div className="pattern-stamp" aria-hidden="true">
+        <div className="landing-art" aria-hidden="true">
+          <div className="pattern-stamp">
             <i />
             <i />
             <i />
@@ -87,10 +65,6 @@ export function LandingScreen() {
             <b>LN</b>
             <span>Lena</span>
           </div>
-          <div className="orbit-tag">
-            <span className="kicker-dot" />
-            Your circle is growing
-          </div>
           <div className="cycle-note">
             <span>EXAMPLE POT · 6 × 50 XLM</span>
             <strong>
@@ -107,18 +81,12 @@ export function LandingScreen() {
             </div>
           </div>
         </div>
-        <div className="landing-bottom">
-          <span>ROOTED IN COMMUNITY. READY FOR WHAT&apos;S NEXT.</span>
-          <span>
-            ONE CONTRIBUTION AT A TIME <ArrowDownLeft size={14} />
-          </span>
-        </div>
       </section>
       <section className="how-it-works" id="how-it-works">
         <div className="how-head">
           <span className="eyebrow">HOW IT WORKS</span>
           <h2>Saving together, made simple.</h2>
-          <p>Three steps, no middleman — just people, trust, and the chain to back it up.</p>
+          <p>Three steps, enforced by the circle&apos;s contract.</p>
         </div>
         <div className="how-grid">
           <div className="how-step">
