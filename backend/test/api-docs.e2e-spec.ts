@@ -31,6 +31,7 @@ describe('API docs (e2e)', () => {
       '/groups',
       '/groups/{address}',
       '/groups/{address}/activity',
+      '/groups/{address}/invites',
       '/health',
       '/me',
       '/members/{address}',
