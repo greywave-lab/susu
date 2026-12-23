@@ -6,7 +6,14 @@ import type { Member } from '../domain/member.js';
 import { ChainEventRepository } from '../repositories/chain-event.repository.js';
 import { CircleRepository, type ListCirclesParams } from '../repositories/circle.repository.js';
 import { CycleRepository } from '../repositories/cycle.repository.js';
+import { InviteRepository } from '../repositories/invite.repository.js';
 import { MemberRepository } from '../repositories/member.repository.js';
+
+/** An active invitation to an invite-only circle, as the API returns it. */
+export interface InviteView {
+  walletAddress: string;
+  invitedAt: Date;
+}
 
 export interface GroupDetail extends Circle {
   members: Member[];
@@ -21,10 +28,12 @@ export class GroupsService {
     private readonly members: MemberRepository,
     private readonly cycles: CycleRepository,
     private readonly events: ChainEventRepository,
+    private readonly invites: InviteRepository,
   ) {}
 
+  /** The public list: invite-only circles are left out. */
   listGroups(params: ListCirclesParams): Promise<Circle[]> {
-    return this.circles.list(params);
+    return this.circles.list({ ...params, includeInviteOnly: false });
   }
 
   async getGroup(address: string): Promise<GroupDetail> {
@@ -39,6 +48,13 @@ export class GroupsService {
   async getActivity(address: string, limit: number): Promise<ChainEvent[]> {
     await this.requireCircle(address);
     return this.events.listByCircle(address, limit);
+  }
+
+  /** Wallets currently invited to the circle (none for open circles). */
+  async getInvites(address: string): Promise<InviteView[]> {
+    await this.requireCircle(address);
+    const invites = await this.invites.listActive(address);
+    return invites.map(({ walletAddress, invitedAt }) => ({ walletAddress, invitedAt }));
   }
 
   private async requireCircle(address: string): Promise<Circle> {
