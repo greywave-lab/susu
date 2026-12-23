@@ -11,11 +11,18 @@ export class PrismaCycleRepository extends CycleRepository {
   }
 
   async listByCircle(circleAddress: string) {
-    const rows = await this.prisma.cycle.findMany({
+    const rows = await this.prisma.db.cycle.findMany({
       where: { circleAddress },
       orderBy: { number: 'asc' },
     });
     return rows.map(toCycle);
+  }
+
+  async find(circleAddress: string, number: number) {
+    const row = await this.prisma.db.cycle.findUnique({
+      where: { circleAddress_number: { circleAddress, number } },
+    });
+    return row ? toCycle(row) : null;
   }
 
   async upsert(cycle: Cycle) {
@@ -27,7 +34,7 @@ export class PrismaCycleRepository extends CycleRepository {
       payout: cycle.payout,
       settledAt: cycle.settledAt,
     };
-    await this.prisma.cycle.upsert({
+    await this.prisma.db.cycle.upsert({
       where: {
         circleAddress_number: { circleAddress: cycle.circleAddress, number: cycle.number },
       },
