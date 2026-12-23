@@ -24,7 +24,9 @@ Defined in [`src/interface.rs`](src/interface.rs) as the
 `create_group(initiator, config)`:
 
 1. Requires the initiator's signature, fails with `Paused` while paused, and
-   with `InvalidConfig` before deploying anything if the config breaks a limit.
+   with `InvalidConfig` before deploying anything if the config breaks a limit
+   (checked against the current ledger time, so `first_due` must be in the
+   future and at most 365 days ahead).
 2. Derives the salt as `sha256(initiator XDR || n)`, where `n` is how many
    circles the initiator has created so far. Every creation gets a unique
    address without a global counter, and the address can be predicted in
@@ -77,7 +79,7 @@ by field name.
 
 | Event | Topics | Data |
 |---|---|---|
-| `group_created` | `initiator`, `group` | `config` |
+| `group_created` | `initiator`, `group` | `config` (the full `GroupConfig`, including `first_due` and `invite_only`) |
 | `group_wasm_updated` | | `wasm_hash` |
 | `pause_changed` | | `paused` |
 | `admin_proposed` | `current_admin` | `new_admin` |
