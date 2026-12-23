@@ -2,12 +2,16 @@ import { Controller, Get, type INestApplication } from '@nestjs/common';
 import { Keypair } from '@stellar/stellar-sdk';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
-import { RATE_LIMITS, SESSION_COOKIE } from '../src/auth/auth.constants.js';
+import { SESSION_COOKIE } from '../src/auth/auth.constants.js';
+import { envSchema } from '../src/config/env.schema.js';
 import { CircleInitiatorOnly, CircleMembersOnly } from '../src/auth/decorators.js';
-import { signChallenge } from './support/auth.js';
+import { signChallenge, testEnv } from './support/auth.js';
 import { aCircle, aMember } from './support/builders.js';
 import type { inMemoryRepositories } from './support/in-memory.repositories.js';
 import { createTestApp, type TestApp } from './support/test-app.js';
+
+/** The rate limits the test app runs with (the env defaults). */
+const limits = envSchema.parse(testEnv());
 
 /** Test-only routes protected by the circle guards. */
 @Controller('test-circles')
@@ -48,11 +52,11 @@ describe('Wallet sign-in (e2e)', () => {
   /** Runs the full challenge → sign → verify flow and returns the cookie. */
   async function signIn(wallet: Keypair): Promise<string> {
     const { body } = await request(app.getHttpServer())
-      .post('/auth/challenge')
+      .post('/v1/auth/challenge')
       .send({ address: wallet.publicKey() })
       .expect(200);
     const response = await request(app.getHttpServer())
-      .post('/auth/verify')
+      .post('/v1/auth/verify')
       .send({ transaction: signChallenge(body.transaction, wallet) })
       .expect(200);
     const cookie = sessionCookieHeader(response);
@@ -63,7 +67,7 @@ describe('Wallet sign-in (e2e)', () => {
   describe('POST /auth/challenge', () => {
     it('returns a transaction to sign, its network and expiry', async () => {
       const { body } = await request(app.getHttpServer())
-        .post('/auth/challenge')
+        .post('/v1/auth/challenge')
         .send({ address: Keypair.random().publicKey() })
         .expect(200);
 
@@ -74,7 +78,7 @@ describe('Wallet sign-in (e2e)', () => {
 
     it('400s for something that is not an account address', () => {
       return request(app.getHttpServer())
-        .post('/auth/challenge')
+        .post('/v1/auth/challenge')
         .send({ address: aCircle().address })
         .expect(400);
     });
@@ -84,11 +88,11 @@ describe('Wallet sign-in (e2e)', () => {
     it('sets an httpOnly, Secure, SameSite=Lax session cookie and creates the user', async () => {
       const wallet = Keypair.random();
       const { body: challenge } = await request(app.getHttpServer())
-        .post('/auth/challenge')
+        .post('/v1/auth/challenge')
         .send({ address: wallet.publicKey() });
 
       const response = await request(app.getHttpServer())
-        .post('/auth/verify')
+        .post('/v1/auth/verify')
         .send({ transaction: signChallenge(challenge.transaction, wallet) })
         .expect(200);
 
@@ -104,11 +108,11 @@ describe('Wallet sign-in (e2e)', () => {
     it('401s for a challenge signed by the wrong key, and sets no cookie', async () => {
       const wallet = Keypair.random();
       const { body: challenge } = await request(app.getHttpServer())
-        .post('/auth/challenge')
+        .post('/v1/auth/challenge')
         .send({ address: wallet.publicKey() });
 
       const response = await request(app.getHttpServer())
-        .post('/auth/verify')
+        .post('/v1/auth/verify')
         .send({ transaction: signChallenge(challenge.transaction, Keypair.random()) })
         .expect(401);
 
@@ -118,22 +122,22 @@ describe('Wallet sign-in (e2e)', () => {
     it('401s when a signed challenge is replayed', async () => {
       const wallet = Keypair.random();
       const { body: challenge } = await request(app.getHttpServer())
-        .post('/auth/challenge')
+        .post('/v1/auth/challenge')
         .send({ address: wallet.publicKey() });
       const signed = signChallenge(challenge.transaction, wallet);
 
       await request(app.getHttpServer())
-        .post('/auth/verify')
+        .post('/v1/auth/verify')
         .send({ transaction: signed })
         .expect(200);
       await request(app.getHttpServer())
-        .post('/auth/verify')
+        .post('/v1/auth/verify')
         .send({ transaction: signed })
         .expect(401);
     });
 
     it('400s without a transaction', () => {
-      return request(app.getHttpServer()).post('/auth/verify').send({}).expect(400);
+      return request(app.getHttpServer()).post('/v1/auth/verify').send({}).expect(400);
     });
   });
 
@@ -143,7 +147,7 @@ describe('Wallet sign-in (e2e)', () => {
       const cookie = await signIn(wallet);
 
       const { body } = await request(app.getHttpServer())
-        .get('/auth/me')
+        .get('/v1/auth/me')
         .set('Cookie', cookie)
         .expect(200);
 
@@ -152,7 +156,7 @@ describe('Wallet sign-in (e2e)', () => {
     });
 
     it('GET /auth/me 401s without a session', () => {
-      return request(app.getHttpServer()).get('/auth/me').expect(401);
+      return request(app.getHttpServer()).get('/v1/auth/me').expect(401);
     });
 
     it("GET /me returns the signed-in wallet's circles", async () => {
@@ -162,7 +166,7 @@ describe('Wallet sign-in (e2e)', () => {
       const cookie = await signIn(wallet);
 
       const { body } = await request(app.getHttpServer())
-        .get('/me')
+        .get('/v1/me')
         .set('Cookie', cookie)
         .expect(200);
 
@@ -171,7 +175,7 @@ describe('Wallet sign-in (e2e)', () => {
     });
 
     it('POST /auth/logout clears the cookie', async () => {
-      const response = await request(app.getHttpServer()).post('/auth/logout').expect(204);
+      const response = await request(app.getHttpServer()).post('/v1/auth/logout').expect(204);
 
       const cookie = sessionCookieHeader(response) ?? '';
       expect(cookie).toMatch(/Expires=Thu, 01 Jan 1970/);
@@ -187,7 +191,7 @@ describe('Wallet sign-in (e2e)', () => {
       await repos.members.upsert(
         aMember({ circleAddress: circle.address, walletAddress: member.publicKey() }),
       );
-      const path = `/test-circles/${circle.address}/members-only`;
+      const path = `/v1/test-circles/${circle.address}/members-only`;
 
       await request(app.getHttpServer())
         .get(path)
@@ -204,7 +208,7 @@ describe('Wallet sign-in (e2e)', () => {
       const initiator = Keypair.random();
       const circle = aCircle({ initiatorAddress: initiator.publicKey() });
       await repos.circles.upsert(circle);
-      const path = `/test-circles/${circle.address}/initiator-only`;
+      const path = `/v1/test-circles/${circle.address}/initiator-only`;
 
       await request(app.getHttpServer())
         .get(path)
@@ -218,30 +222,30 @@ describe('Wallet sign-in (e2e)', () => {
   });
 
   describe('rate limits', () => {
-    it(`allows ${RATE_LIMITS.challenge.limit} challenges a minute per client, then 429s`, async () => {
+    it(`allows ${limits.RATE_LIMIT_CHALLENGE_PER_MINUTE} challenges a minute per client, then 429s`, async () => {
       const address = Keypair.random().publicKey();
-      for (let i = 0; i < RATE_LIMITS.challenge.limit; i++) {
-        await request(app.getHttpServer()).post('/auth/challenge').send({ address }).expect(200);
+      for (let i = 0; i < limits.RATE_LIMIT_CHALLENGE_PER_MINUTE; i++) {
+        await request(app.getHttpServer()).post('/v1/auth/challenge').send({ address }).expect(200);
       }
-      await request(app.getHttpServer()).post('/auth/challenge').send({ address }).expect(429);
+      await request(app.getHttpServer()).post('/v1/auth/challenge').send({ address }).expect(429);
     });
 
-    it(`allows ${RATE_LIMITS.verify.limit} verify attempts a minute per client, then 429s`, async () => {
-      for (let i = 0; i < RATE_LIMITS.verify.limit; i++) {
+    it(`allows ${limits.RATE_LIMIT_VERIFY_PER_MINUTE} verify attempts a minute per client, then 429s`, async () => {
+      for (let i = 0; i < limits.RATE_LIMIT_VERIFY_PER_MINUTE; i++) {
         await request(app.getHttpServer())
-          .post('/auth/verify')
-          .send({ transaction: 'x' })
+          .post('/v1/auth/verify')
+          .send({ transaction: 'AAAA' })
           .expect(401);
       }
       await request(app.getHttpServer())
-        .post('/auth/verify')
-        .send({ transaction: 'x' })
+        .post('/v1/auth/verify')
+        .send({ transaction: 'AAAA' })
         .expect(429);
     });
 
     it('leaves other routes on the looser global limit', async () => {
-      for (let i = 0; i < RATE_LIMITS.verify.limit + 1; i++) {
-        await request(app.getHttpServer()).get('/groups').expect(200);
+      for (let i = 0; i < limits.RATE_LIMIT_VERIFY_PER_MINUTE + 1; i++) {
+        await request(app.getHttpServer()).get('/v1/groups').expect(200);
       }
     });
   });
