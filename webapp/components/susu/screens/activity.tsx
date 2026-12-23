@@ -3,7 +3,7 @@
 import { AppShell } from '@/components/layout/app-shell';
 import { ActivityFeed } from '@/components/susu/activity-feed';
 import { PageNotice, SectionHeading } from '@/components/susu/shared';
-import { ErrorState, LoadingState } from '@/components/susu/states';
+import { EmptyState, ErrorState, LoadingState } from '@/components/susu/states';
 import { useActivityFor } from '@/hooks/use-activity';
 import { useWalletOverview } from '@/hooks/use-circles';
 import { useViewerAddress } from '@/hooks/use-viewer';
@@ -22,27 +22,32 @@ export function ActivityScreen() {
     <AppShell>
       <div className="page-wrap activity-page">
         <SectionHeading
-          eyebrow="THE CIRCLE, IN MOTION"
+          eyebrow="YOUR CIRCLES"
           title="Activity"
           description="Every join, contribution, payout and missed payment across your circles, verifiable on-chain."
         />
         {viewer.isDemo && <PageNotice text="Showing a sample wallet's activity." />}
         <section className="activity-section">
-          {!viewer.address && <p className="activity-empty">Connect a wallet to see activity.</p>}
+          {!viewer.address && <EmptyState message="Connect a wallet to see activity." />}
           {loading && <LoadingState label="Loading activity…" />}
           {(overview.status === 'error' || activity.status === 'error') && (
             <ErrorState message="We couldn't load activity." />
           )}
-          {activity.status === 'success' && overview.status === 'success' && (
-            <ActivityFeed
-              entries={activity.data.map((e) =>
-                describeEvent(e, {
-                  symbol: (e.circleAddress && symbolFor.get(e.circleAddress)) || 'tokens',
-                  viewer: viewer.address,
-                }),
-              )}
-            />
-          )}
+          {activity.status === 'success' &&
+            overview.status === 'success' &&
+            activity.data.length === 0 && <EmptyState message="No activity in your circles yet." />}
+          {activity.status === 'success' &&
+            overview.status === 'success' &&
+            activity.data.length > 0 && (
+              <ActivityFeed
+                entries={activity.data.map((e) =>
+                  describeEvent(e, {
+                    symbol: (e.circleAddress && symbolFor.get(e.circleAddress)) || 'tokens',
+                    viewer: viewer.address,
+                  }),
+                )}
+              />
+            )}
         </section>
       </div>
     </AppShell>
