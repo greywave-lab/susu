@@ -10,12 +10,12 @@ export class PrismaIndexerCursorRepository extends IndexerCursorRepository {
   }
 
   async get(stream: string) {
-    const row = await this.prisma.indexerCursor.findUnique({ where: { stream } });
+    const row = await this.prisma.db.indexerCursor.findUnique({ where: { stream } });
     return row ? { stream: row.stream, cursor: row.cursor, lastLedger: row.lastLedger } : null;
   }
 
   async save({ stream, cursor, lastLedger }: IndexerCursor) {
-    await this.prisma.indexerCursor.upsert({
+    await this.prisma.db.indexerCursor.upsert({
       where: { stream },
       create: { stream, cursor, lastLedger },
       update: { cursor, lastLedger },

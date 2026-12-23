@@ -92,6 +92,29 @@ describe('HTTP API (e2e)', () => {
     });
   });
 
+  describe('GET /groups/:address/invites', () => {
+    it("returns the circle's active invites", async () => {
+      const circle = aCircle({ inviteOnly: true });
+      await repos.circles.upsert(circle);
+      const wallet = accountAddress();
+      await repos.invites.invite(circle.address, wallet, new Date('2026-12-20T00:00:00Z'));
+
+      const { body } = await request(app.getHttpServer())
+        .get(`/groups/${circle.address}/invites`)
+        .expect(200);
+
+      expect(body).toEqual([{ walletAddress: wallet, invitedAt: '2026-12-20T00:00:00.000Z' }]);
+    });
+
+    it('leaves invite-only circles out of GET /groups', async () => {
+      await repos.circles.upsert(aCircle({ inviteOnly: true }));
+
+      const { body } = await request(app.getHttpServer()).get('/groups').expect(200);
+
+      expect(body).toEqual([]);
+    });
+  });
+
   describe('GET /members/:address', () => {
     it("returns the wallet's circles, created circles and profile", async () => {
       const wallet = accountAddress();

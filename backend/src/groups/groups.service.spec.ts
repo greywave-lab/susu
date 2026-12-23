@@ -1,7 +1,13 @@
 import { NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { inMemoryRepositories } from '../../test/support/in-memory.repositories.js';
-import { aChainEvent, aCircle, aCycle, aMember } from '../../test/support/builders.js';
+import {
+  aChainEvent,
+  aCircle,
+  accountAddress,
+  aCycle,
+  aMember,
+} from '../../test/support/builders.js';
 import { GroupsService } from './groups.service.js';
 
 describe('GroupsService', () => {
@@ -71,6 +77,37 @@ describe('GroupsService', () => {
       for (const e of [e1, e2, e3, aChainEvent()]) await repos.events.record(e);
 
       expect(await service.getActivity(circle.address, 2)).toEqual([e3, e2]);
+    });
+  });
+
+  describe('invite-only circles', () => {
+    it('leaves invite-only circles out of the public list', async () => {
+      const open = aCircle();
+      const inviteOnly = aCircle({ inviteOnly: true });
+      await repos.circles.upsert(open);
+      await repos.circles.upsert(inviteOnly);
+
+      expect(await service.listGroups({ limit: 10, offset: 0 })).toEqual([open]);
+      expect((await service.getGroup(inviteOnly.address)).inviteOnly).toBe(true);
+    });
+
+    it('returns active invites, oldest first, without revoked ones', async () => {
+      const circle = aCircle({ inviteOnly: true });
+      await repos.circles.upsert(circle);
+      const [a, b, c] = [accountAddress(), accountAddress(), accountAddress()];
+      await repos.invites.invite(circle.address, b, new Date('2026-12-20T00:00:00Z'));
+      await repos.invites.invite(circle.address, a, new Date('2026-12-19T00:00:00Z'));
+      await repos.invites.invite(circle.address, c, new Date('2026-12-21T00:00:00Z'));
+      await repos.invites.revoke(circle.address, c, new Date('2026-12-22T00:00:00Z'));
+
+      expect(await service.getInvites(circle.address)).toEqual([
+        { walletAddress: a, invitedAt: new Date('2026-12-19T00:00:00Z') },
+        { walletAddress: b, invitedAt: new Date('2026-12-20T00:00:00Z') },
+      ]);
+    });
+
+    it('404s for invites of an unknown circle', async () => {
+      await expect(service.getInvites(aCircle().address)).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 });

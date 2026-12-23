@@ -60,5 +60,19 @@ services:
       # Render's proxy is one hop. Set 2 once the webapp's /api proxy calls in.
       - key: TRUST_PROXY
         value: '1'
+      # ----- Indexer -----
+      - key: INDEXER_ENABLED
+        value: 'true'
+      - key: STELLAR_RPC_URL
+        value: https://soroban-testnet.stellar.org
+      # The deployed susu-factory contract (C...). The indexer idles until set.
+      - key: FACTORY_CONTRACT_ID
+        sync: false
+      - key: INDEXER_POLL_INTERVAL_MS
+        value: '10000'
+      - key: INDEXER_BATCH_SIZE
+        value: '200'
+      - key: RECONCILE_INTERVAL_MS
+        value: '300000'
       # CORS_ORIGINS is left unset: the webapp proxies through its own /api
       # routes, which needs no CORS. Add it in the dashboard if that changes.

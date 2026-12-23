@@ -7,7 +7,9 @@ import { CircleRepository } from '../repositories/circle.repository.js';
 import { ContributionRepository } from '../repositories/contribution.repository.js';
 import { CycleRepository } from '../repositories/cycle.repository.js';
 import { IndexerCursorRepository } from '../repositories/indexer-cursor.repository.js';
+import { InviteRepository } from '../repositories/invite.repository.js';
 import { MemberRepository } from '../repositories/member.repository.js';
+import { Transactor } from '../repositories/transactor.js';
 import { UserRepository } from '../repositories/user.repository.js';
 import { PrismaAuthChallengeRepository } from './prisma/prisma-auth-challenge.repository.js';
 import { PrismaChainEventRepository } from './prisma/prisma-chain-event.repository.js';
@@ -16,7 +18,9 @@ import { PrismaContributionRepository } from './prisma/prisma-contribution.repos
 import { PrismaDatabaseHealth } from './prisma/prisma-database-health.js';
 import { PrismaCycleRepository } from './prisma/prisma-cycle.repository.js';
 import { PrismaIndexerCursorRepository } from './prisma/prisma-indexer-cursor.repository.js';
+import { PrismaInviteRepository } from './prisma/prisma-invite.repository.js';
 import { PrismaMemberRepository } from './prisma/prisma-member.repository.js';
+import { PrismaTransactor } from './prisma/prisma-transactor.js';
 import { PrismaUserRepository } from './prisma/prisma-user.repository.js';
 
 /**
@@ -36,6 +40,8 @@ import { PrismaUserRepository } from './prisma/prisma-user.repository.js';
     { provide: UserRepository, useClass: PrismaUserRepository },
     { provide: IndexerCursorRepository, useClass: PrismaIndexerCursorRepository },
     { provide: AuthChallengeRepository, useClass: PrismaAuthChallengeRepository },
+    { provide: InviteRepository, useClass: PrismaInviteRepository },
+    { provide: Transactor, useClass: PrismaTransactor },
     { provide: DatabaseHealth, useClass: PrismaDatabaseHealth },
   ],
   exports: [
@@ -47,6 +53,8 @@ import { PrismaUserRepository } from './prisma/prisma-user.repository.js';
     UserRepository,
     IndexerCursorRepository,
     AuthChallengeRepository,
+    InviteRepository,
+    Transactor,
     DatabaseHealth,
   ],
 })

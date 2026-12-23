@@ -14,6 +14,7 @@ import {
   circleSchema,
   errorSchema,
   groupDetailSchema,
+  inviteSchema,
 } from '../docs/api-schemas.js';
 import { GroupsService } from './groups.service.js';
 
@@ -52,5 +53,17 @@ export class GroupsController {
     @Query({ schema: activityQuerySchema }) query: z.infer<typeof activityQuerySchema>,
   ) {
     return this.groups.getActivity(address, query.limit);
+  }
+
+  @Get(':address/invites')
+  @ApiOperation({
+    summary: 'Wallets invited to an invite-only circle',
+    description:
+      'Mirrors the contract invite list (member_invited / invite_revoked). Empty for open circles.',
+  })
+  @ApiOkResponse({ standardSchema: z.array(inviteSchema) })
+  @ApiNotFoundResponse({ description: 'No circle at that address', standardSchema: errorSchema })
+  invites(@Param('address', { schema: contractAddressSchema }) address: string) {
+    return this.groups.getInvites(address);
   }
 }
