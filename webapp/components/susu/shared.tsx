@@ -21,13 +21,15 @@ import {
   circleSubtitle,
   circleTitle,
   contributionLabel,
+  countdownLabel,
   potLabel,
   rotation,
+  statusDetail,
   statusLabel,
   tokenSymbol,
 } from '@/lib/circles/view';
 import type { Circle, GroupDetail, Member } from '@/lib/domain/types';
-import { formatAmount, formatTimeUntil } from '@/lib/format';
+import { formatAmount } from '@/lib/format';
 import { shortAddress } from '@/lib/stellar/address';
 import { transactionUrl } from '@/lib/stellar/explorer';
 
@@ -138,8 +140,8 @@ export function GroupCard({
           <strong>{potLabel(circle)}</strong>
         </div>
         <div className="countdown">
-          <span className="eyebrow">Status</span>
-          <strong>{statusLabel(circle)}</strong>
+          <span className="eyebrow">{statusLabel(circle)}</span>
+          <strong>{statusDetail(circle)}</strong>
         </div>
         <ChevronRight className="card-chevron" size={17} />
       </div>
@@ -370,14 +372,11 @@ export function MembersList({ circle, viewer }: { circle: GroupDetail; viewer: s
 /** "Due in 2 days, 4 hrs" for the current cycle, or the first due date while forming. */
 export function deadlineLabel(circle: GroupDetail, now: Date = new Date()): string {
   const cycle = currentCycle(circle);
-  if (cycle) {
-    const left = formatTimeUntil(new Date(cycle.deadline), now);
-    return left === 'Now' ? 'Deadline passed' : left;
-  }
+  if (cycle) return countdownLabel(cycle.deadline, now);
   if (circle.status === 'forming') {
-    if (!circle.firstDue) return 'Starts when full';
-    const left = formatTimeUntil(new Date(circle.firstDue), now);
-    return left === 'Now' ? 'First due date passed' : `First due in ${left}`;
+    return circle.firstDue
+      ? `First due: ${countdownLabel(circle.firstDue, now)}`
+      : 'Starts when full';
   }
   return 'Completed';
 }
