@@ -6,6 +6,9 @@ const postgresUrl = z.url({
   error: 'must be a postgres:// or postgresql:// connection URL',
 });
 
+/** A requests-per-window limit from the environment. */
+const rateLimit = z.coerce.number().int().min(1).max(100_000);
+
 /** "true"/"false"/"1"/"0" etc. from the environment, as a boolean. */
 const envBoolean = z.stringbool();
 
@@ -91,6 +94,19 @@ export const envSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
   /** Serves the Swagger UI at /docs and the OpenAPI JSON at /docs/json. */
   API_DOCS_ENABLED: envBoolean.default(true),
+
+  // ----- Rate limits (requests per client IP) -----
+
+  /** Short burst cap on every API route, per second. */
+  RATE_LIMIT_BURST_PER_SECOND: rateLimit.default(20),
+  /** Cap on every API route, per minute. */
+  RATE_LIMIT_PER_MINUTE: rateLimit.default(120),
+  /** List and activity reads (GET /v1/groups, /activity, /invites), per minute. */
+  RATE_LIMIT_READS_PER_MINUTE: rateLimit.default(60),
+  /** POST /v1/auth/challenge, per minute. Each one writes a row. */
+  RATE_LIMIT_CHALLENGE_PER_MINUTE: rateLimit.default(10),
+  /** POST /v1/auth/verify, per minute. Each one checks signatures. */
+  RATE_LIMIT_VERIFY_PER_MINUTE: rateLimit.default(5),
 
   // ----- Indexer -----
 
