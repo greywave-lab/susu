@@ -1,5 +1,6 @@
 import type { ChainEvent } from '../../domain/chain-event.js';
 import type { Circle, CircleStatus } from '../../domain/circle.js';
+import type { CircleInvite } from '../../domain/circle-invite.js';
 import type { Contribution } from '../../domain/contribution.js';
 import type { Cycle } from '../../domain/cycle.js';
 import type { Member } from '../../domain/member.js';
@@ -9,6 +10,7 @@ import {
   type Prisma,
   type ChainEvent as DbChainEvent,
   type Circle as DbCircle,
+  type CircleInvite as DbCircleInvite,
   type Contribution as DbContribution,
   type Cycle as DbCycle,
   type Member as DbMember,
@@ -48,6 +50,8 @@ export const toCircle = (row: DbCircle): Circle => ({
   completedAt: row.completedAt,
   createdLedger: row.createdLedger,
   createdAt: row.createdAt,
+  firstDue: row.firstDue,
+  inviteOnly: row.inviteOnly,
 });
 
 /** Circle fields as Prisma writes them, minus the initiator relation. */
@@ -64,6 +68,8 @@ export const circleData = (circle: Circle) => ({
   completedAt: circle.completedAt,
   createdLedger: circle.createdLedger,
   createdAt: circle.createdAt,
+  firstDue: circle.firstDue,
+  inviteOnly: circle.inviteOnly,
 });
 
 export const toMember = (row: DbMember): Member => ({
@@ -107,6 +113,13 @@ export const toChainEvent = (row: DbChainEvent): ChainEvent => ({
   eventIndex: row.eventIndex,
   topics: row.topics,
   data: row.data,
+});
+
+export const toCircleInvite = (row: DbCircleInvite): CircleInvite => ({
+  circleAddress: row.circleAddress,
+  walletAddress: row.walletAddress,
+  invitedAt: row.invitedAt,
+  revokedAt: row.revokedAt,
 });
 
 export const toUser = (row: DbUser): User => ({
