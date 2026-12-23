@@ -6,12 +6,16 @@ import { expect, test, type Page } from '@playwright/test';
  * and the right navigation shows for the screen width.
  */
 
+/** Sample circles (see lib/sample-data.ts): an active one you belong to, and an open one. */
+const ACTIVE = 'CALLKM364UICPA2XORWCF6Z76EBSSWB6C6RVAIYBG5DP2B5BRVF2XRAT';
+const OPEN = 'CA3OVBLDQXNGEPWK7L43PB4DNZBZUPDUNTY3RP3ZACMCL2E5MOSTOWHI';
+
 const ROUTES = [
   '/',
   '/groups',
   '/groups/new',
-  '/groups/circle-01',
-  '/groups/circle-01/join',
+  `/groups/${ACTIVE}`,
+  `/groups/${OPEN}/join`,
   '/activity',
   '/profile',
 ];
@@ -77,7 +81,7 @@ for (const route of ROUTES) {
 }
 
 test('the header does not cover a section scrolled into view', async ({ page }) => {
-  await page.goto('/groups/circle-01');
+  await page.goto(`/groups/${ACTIVE}`);
   const activity = page.getByRole('heading', { name: 'Recent activity' });
   await activity.scrollIntoViewIfNeeded();
   await page.evaluate(() =>
@@ -105,10 +109,10 @@ test('the wallet button opens the wallet picker', async ({ page }) => {
 });
 
 test('the contribute sheet opens and closes', async ({ page }) => {
-  await page.goto('/groups/circle-01');
+  await page.goto(`/groups/${ACTIVE}`);
 
   await page.getByRole('button', { name: /contribute 50 xlm/i }).click();
-  const sheet = page.getByRole('dialog', { name: 'Your contribution' });
+  const sheet = page.getByRole('dialog', { name: 'Pay cycle 2' });
   await expect(sheet).toBeVisible();
   // The confirm button must be reachable, not hidden behind a nav bar.
   await expect(sheet.getByRole('button', { name: /confirm contribution/i })).toBeInViewport();
@@ -118,13 +122,18 @@ test('the contribute sheet opens and closes', async ({ page }) => {
 });
 
 test('the join flow can be confirmed', async ({ page }) => {
-  await page.goto('/groups/circle-01/join');
+  await page.goto(`/groups/${OPEN}/join`);
+  await expect(page.getByText('Joining locks a stake of 25 XLM')).toBeVisible();
 
   const confirm = page.getByRole('button', { name: /confirm & join/i });
   await confirm.scrollIntoViewIfNeeded();
   await confirm.click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /join circle/i })
+    .click();
 
-  await expect(page.getByRole('button', { name: /request sent/i })).toBeVisible();
+  await expect(page.getByText('Transaction submitted')).toBeVisible();
 });
 
 test('the create form renders its fields and submit button', async ({ page }) => {
@@ -132,6 +141,8 @@ test('the create form renders its fields and submit button', async ({ page }) =>
 
   await expect(page.getByRole('heading', { name: 'Create a circle' })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Asset type' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /invite-only/i })).toBeVisible();
+  await expect(page.getByLabel('First contribution due')).toBeVisible();
   const submit = page.getByRole('main').locator('form button[type="submit"]');
   await submit.scrollIntoViewIfNeeded();
   await expect(submit).toBeInViewport();
