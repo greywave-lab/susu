@@ -9,9 +9,9 @@ import {
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { z } from 'zod';
+import { RateLimit } from '../common/rate-limit/rate-limits.js';
 import { accountAddressSchema } from '../common/validation/stellar.schemas.js';
 import { SESSION_AUTH } from '../docs/api-docs.js';
 import {
@@ -20,17 +20,25 @@ import {
   sessionSchema,
   signedInSchema,
 } from '../docs/api-schemas.js';
-import { RATE_LIMITS, SESSION_COOKIE } from './auth.constants.js';
+import { SESSION_COOKIE } from './auth.constants.js';
 import { AuthService } from './auth.service.js';
 import { AuthSettings } from './auth.settings.js';
 import { Authenticated, CurrentUser } from './decorators.js';
 import { clearedSessionCookieOptions, sessionCookieOptions } from './session-cookie.js';
 import type { SessionUser } from './session-user.js';
 
-const challengeBody = z.object({ address: accountAddressSchema });
-const verifyBody = z.object({
+// Strict: unknown fields are rejected, so typos surface as 400s.
+const challengeBody = z.strictObject({ address: accountAddressSchema });
+const verifyBody = z.strictObject({
   /** The challenge transaction after the wallet signed it, base64 XDR. */
-  transaction: z.string().min(1).max(10_000),
+  transaction: z
+    .string()
+    .min(1)
+    .max(10_000)
+    .regex(
+      /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/,
+      'must be base64 XDR',
+    ),
 });
 
 /**
@@ -57,7 +65,7 @@ export class AuthController {
   })
   @ApiOkResponse({ standardSchema: challengeSchema })
   @ApiBadRequestResponse({ description: 'Not an account address', standardSchema: errorSchema })
-  @Throttle({ default: RATE_LIMITS.challenge })
+  @RateLimit('challenge')
   challenge(@Body({ schema: challengeBody }) body: z.infer<typeof challengeBody>) {
     return this.auth.challenge(body.address);
   }
@@ -77,7 +85,7 @@ export class AuthController {
     description: 'Invalid, expired, reused or wrongly signed challenge',
     standardSchema: errorSchema,
   })
-  @Throttle({ default: RATE_LIMITS.verify })
+  @RateLimit('verify')
   async verify(
     @Body({ schema: verifyBody }) body: z.infer<typeof verifyBody>,
     @Res({ passthrough: true }) response: Response,
