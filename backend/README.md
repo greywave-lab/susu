@@ -51,8 +51,25 @@ PrismaService (src/prisma)  ──▶  Postgres (Supabase in production)
 
 ## API
 
+**Versioned:** every API route is under **`/v1`** (URI versioning, set in
+`src/app.setup.ts`). Only the health check (`/health`, Render's health check
+path) and the docs (`/docs`, `/docs/json`) are unversioned. A breaking change
+ships as `/v2` next to `/v1`.
+
 Circles are identified by their group contract address (C...), wallets by
 their account address (G...). Invalid addresses get a 400.
+
+**Errors** all have one body:
+
+```json
+{ "statusCode": 400, "error": "Bad Request", "message": "Invalid param",
+  "errors": [{ "path": "address", "message": "must be a Stellar account address (G...)" }] }
+```
+
+`errors` lists field-level problems on validation failures (400): `path` is
+the route param, query key or body field. Bodies are strict (unknown fields
+are a 400, reported at `body`) and at most 16 kB (larger is a 413). Unexpected
+failures are a plain 500 with no internals; the details go to the log.
 
 **Interactive docs:** the Swagger UI is at
 [`/docs`](http://localhost:4000/docs) (on Render,
@@ -67,25 +84,25 @@ Signed-in routes are marked with the `susu_session` cookie. Set
 
 | Route | Returns |
 |---|---|
-| `GET /groups?limit=&offset=` | Open circles, newest first (`limit` 1–100, default 20). Invite-only circles are left out |
-| `GET /groups/:address` | One circle (open or invite-only) with its members (rotation order) and cycles |
-| `GET /groups/:address/activity?limit=` | The circle's contract events, newest first (default 50) |
-| `GET /groups/:address/invites` | Wallets currently invited to an invite-only circle: `[{ walletAddress, invitedAt }]` |
+| `GET /v1/groups?limit=&offset=` | Open circles, newest first (`limit` 1–100, default 20; `offset` ≥ 0). Invite-only circles are left out |
+| `GET /v1/groups/:address` | One circle (open or invite-only) with its members (rotation order) and cycles |
+| `GET /v1/groups/:address/activity?limit=` | The circle's contract events, newest first (`limit` 1–100, default 50) |
+| `GET /v1/groups/:address/invites` | Wallets currently invited to an invite-only circle: `[{ walletAddress, invitedAt }]` |
+| `GET /v1/members/:address` | A wallet's profile, the circles it belongs to (with its standing in each), and the circles it created |
 
 Circles include `firstDue` (ISO time cycle 1's contributions are due, or
 `null`) and `inviteOnly`. Invite-only means only invited wallets can join;
 membership and amounts are still public on-chain.
-| `GET /members/:address` | A wallet's profile, the circles it belongs to (with its standing in each), and the circles it created |
 
 ### Wallet sign-in
 
 | Route | Body | Returns |
 |---|---|---|
-| `POST /auth/challenge` | `{ "address": "G..." }` | `{ transaction, networkPassphrase, expiresAt }`: a challenge for the wallet to sign |
-| `POST /auth/verify` | `{ "transaction": "<signed XDR>" }` | Sets the session cookie. Returns `{ walletAddress, profile, expiresAt }` |
-| `POST /auth/logout` | | Clears the session cookie (204) |
-| `GET /auth/me` | | The signed-in wallet and its profile. 401 without a session |
-| `GET /me` | | The signed-in wallet's circles, created circles and profile (same shape as `GET /members/:address`) |
+| `POST /v1/auth/challenge` | `{ "address": "G..." }` | `{ transaction, networkPassphrase, expiresAt }`: a challenge for the wallet to sign |
+| `POST /v1/auth/verify` | `{ "transaction": "<signed base64 XDR>" }` | Sets the session cookie. Returns `{ walletAddress, profile, expiresAt }` |
+| `POST /v1/auth/logout` | | Clears the session cookie (204) |
+| `GET /v1/auth/me` | | The signed-in wallet and its profile. 401 without a session |
+| `GET /v1/me` | | The signed-in wallet's circles, created circles and profile (same shape as `GET /v1/members/:address`) |
 
 ### Health
 
@@ -149,17 +166,26 @@ reads stay public.
 
 ### Rate limits
 
-`@nestjs/throttler`, per client IP, in `src/auth/auth.constants.ts`:
+`@nestjs/throttler`, per client IP, set up in `src/common/rate-limit/`. Every
+limit comes from the environment (defaults below):
 
-| Routes | Limit |
-|---|---|
-| Everything | 120 requests a minute |
-| `POST /auth/challenge` | 10 a minute |
-| `POST /auth/verify` | 5 a minute |
+| Routes | Default | Variable |
+|---|---|---|
+| Every API route | 20 a second | `RATE_LIMIT_BURST_PER_SECOND` |
+| Every API route | 120 a minute | `RATE_LIMIT_PER_MINUTE` |
+| `GET /v1/groups`, `/activity`, `/invites` (list reads) | 60 a minute | `RATE_LIMIT_READS_PER_MINUTE` |
+| `POST /v1/auth/challenge` (writes a row) | 10 a minute | `RATE_LIMIT_CHALLENGE_PER_MINUTE` |
+| `POST /v1/auth/verify` (checks signatures) | 5 a minute | `RATE_LIMIT_VERIFY_PER_MINUTE` |
 
-Over the limit gets a 429. Behind proxies (Render, the webapp's `/api`
-proxy), set `TRUST_PROXY` to the number of hops so the limit applies to the
-real client IP from `X-Forwarded-For`, not the proxy's.
+Route limits apply on top of the two global ones; mark a route with
+`@RateLimit('reads' | 'challenge' | 'verify')`. `/health` and the docs are
+never limited (`@NoRateLimit()`). Over a limit gets a 429 with a
+`Retry-After` header (seconds) and the standard error body.
+
+Behind proxies, set `TRUST_PROXY` to the number of hops so limits apply to
+the real client IP from `X-Forwarded-For`, not the proxy's: `1` on Render
+alone, **`2` once the webapp on Vercel proxies `/api` to the backend** (the
+current setup).
 
 ## Database
 
@@ -274,6 +300,12 @@ awake for a demo.
 To run it locally, set `INDEXER_ENABLED=true` and `FACTORY_CONTRACT_ID` (and
 `INDEXER_START_LEDGER` to the factory's deploy ledger on a fresh database).
 
+**Testnet deployment:** the factory is
+`CB6LZHKCPFA3CJYGVKQHTDK75HQBXFQGUJ37RCZBWYJ7ITBSNMMDX3BH`, deployed on
+2026-12-23 in ledger `6406012`. `render.yaml` sets both values
+(`FACTORY_CONTRACT_ID`, `INDEXER_START_LEDGER`); the contract ID is public, not
+a secret.
+
 ## How to run
 
 ```bash
@@ -291,7 +323,7 @@ Try sign-in from the command line (the challenge comes back for a wallet to
 sign):
 
 ```bash
-curl -s -X POST localhost:4000/auth/challenge \
+curl -s -X POST localhost:4000/v1/auth/challenge \
   -H 'content-type: application/json' \
   -d '{"address":"G...your wallet address..."}'
 ```
@@ -356,8 +388,8 @@ Notes:
   instead of on every container start, set the service's pre-deploy command
   to `./node_modules/.bin/prisma migrate deploy` and add
   `RUN_MIGRATIONS=false`.
-- **`TRUST_PROXY`** is `1` for Render's proxy. Raise it to `2` once the
-  webapp's `/api` routes proxy to this service.
+- **`TRUST_PROXY`** is `2` in `render.yaml`: Render's proxy plus the
+  webapp's `/api` proxy on Vercel. Use `1` if clients call Render directly.
 - **Supabase direct connection:** it is IPv6 only unless the project has the
   IPv4 add-on, so from Render use the session pooler URL (port 5432 on the
   `pooler.supabase.com` host).
@@ -404,10 +436,15 @@ Validated at startup by `src/config/env.schema.ts`. See `.env.example`.
 | `CORS_ORIGINS` | No | empty | Comma-separated browser origins allowed to call the API directly with credentials. Empty means no CORS |
 | `TRUST_PROXY` | No | `0` | Proxy hops in front of the app, for the real client IP in rate limits |
 | `API_DOCS_ENABLED` | No | `true` | Serve the Swagger UI at `/docs` and the OpenAPI JSON at `/docs/json` |
+| `RATE_LIMIT_BURST_PER_SECOND` | No | `20` | Requests a second per client, every API route |
+| `RATE_LIMIT_PER_MINUTE` | No | `120` | Requests a minute per client, every API route |
+| `RATE_LIMIT_READS_PER_MINUTE` | No | `60` | List and activity reads a minute per client |
+| `RATE_LIMIT_CHALLENGE_PER_MINUTE` | No | `10` | Sign-in challenges a minute per client |
+| `RATE_LIMIT_VERIFY_PER_MINUTE` | No | `5` | Sign-in verifications a minute per client |
 | `INDEXER_ENABLED` | No | `false` | Run the chain indexer |
 | `STELLAR_RPC_URL` | No | testnet RPC | Soroban RPC the indexer reads |
-| `FACTORY_CONTRACT_ID` | For the indexer | | The susu-factory contract (C...) to follow |
-| `INDEXER_START_LEDGER` | No | ~1 day back | First ledger on a fresh database |
+| `FACTORY_CONTRACT_ID` | For the indexer | | The susu-factory contract (C...) to follow. Testnet: `CB6LZHKCPFA3CJYGVKQHTDK75HQBXFQGUJ37RCZBWYJ7ITBSNMMDX3BH` |
+| `INDEXER_START_LEDGER` | No | ~1 day back | First ledger on a fresh database. Testnet: `6406012`, the factory's deploy ledger |
 | `INDEXER_POLL_INTERVAL_MS` | No | `10000` | How often to poll for events |
 | `INDEXER_BATCH_SIZE` | No | `200` | Events per RPC page (1–10000) |
 | `RECONCILE_INTERVAL_MS` | No | `300000` | How often the check job re-reads circles from the chain |

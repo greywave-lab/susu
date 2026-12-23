@@ -7,6 +7,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { z } from 'zod';
+import { RateLimit } from '../common/rate-limit/rate-limits.js';
 import { type Pagination, paginationSchema } from '../common/validation/pagination.schema.js';
 import { contractAddressSchema } from '../common/validation/stellar.schemas.js';
 import {
@@ -30,6 +31,7 @@ export class GroupsController {
   constructor(private readonly groups: GroupsService) {}
 
   @Get()
+  @RateLimit('reads')
   @ApiOperation({ summary: 'List circles, newest first' })
   @ApiOkResponse({ standardSchema: z.array(circleSchema) })
   list(@Query({ schema: paginationSchema }) query: Pagination) {
@@ -45,6 +47,7 @@ export class GroupsController {
   }
 
   @Get(':address/activity')
+  @RateLimit('reads')
   @ApiOperation({ summary: "The circle's contract events, newest first" })
   @ApiOkResponse({ standardSchema: z.array(chainEventSchema) })
   @ApiNotFoundResponse({ description: 'No circle at that address', standardSchema: errorSchema })
@@ -56,6 +59,7 @@ export class GroupsController {
   }
 
   @Get(':address/invites')
+  @RateLimit('reads')
   @ApiOperation({
     summary: 'Wallets invited to an invite-only circle',
     description:

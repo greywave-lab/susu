@@ -17,9 +17,14 @@ export function createApiDocument(app: INestApplication): OpenAPIObject {
         'Read API and wallet sign-in for Susu, a rotating savings circle on Stellar Soroban.',
         'The contracts are the source of truth; this API mirrors their state for fast reads.',
         '',
-        'Sign in: POST /auth/challenge, sign the returned transaction with the wallet, then',
-        `POST /auth/verify. The session is an httpOnly \`${SESSION_COOKIE}\` cookie, sent`,
+        'Every API route is versioned under /v1; /health is unversioned.',
+        '',
+        'Sign in: POST /v1/auth/challenge, sign the returned transaction with the wallet, then',
+        `POST /v1/auth/verify. The session is an httpOnly \`${SESSION_COOKIE}\` cookie, sent`,
         'automatically by the browser on later requests.',
+        '',
+        'Errors: { statusCode, error, message, errors?: [{ path, message }] }. 429s carry',
+        'Retry-After (seconds).',
       ].join('\n'),
     )
     .setVersion('0.1.0')

@@ -24,22 +24,22 @@ describe('API docs (e2e)', () => {
 
   it('documents every route', () => {
     expect(Object.keys(doc.paths).sort()).toEqual([
-      '/auth/challenge',
-      '/auth/logout',
-      '/auth/me',
-      '/auth/verify',
-      '/groups',
-      '/groups/{address}',
-      '/groups/{address}/activity',
-      '/groups/{address}/invites',
       '/health',
-      '/me',
-      '/members/{address}',
+      '/v1/auth/challenge',
+      '/v1/auth/logout',
+      '/v1/auth/me',
+      '/v1/auth/verify',
+      '/v1/groups',
+      '/v1/groups/{address}',
+      '/v1/groups/{address}/activity',
+      '/v1/groups/{address}/invites',
+      '/v1/me',
+      '/v1/members/{address}',
     ]);
   });
 
   it('describes query parameters from the validation schemas', () => {
-    const names = (doc.paths['/groups'].get?.parameters ?? []).map((p) => 'name' in p && p.name);
+    const names = (doc.paths['/v1/groups'].get?.parameters ?? []).map((p) => 'name' in p && p.name);
     expect(names).toEqual(expect.arrayContaining(['limit', 'offset']));
   });
 
@@ -47,7 +47,7 @@ describe('API docs (e2e)', () => {
     expect(Object.keys(doc.components?.schemas ?? {})).toEqual(
       expect.arrayContaining(['Circle', 'GroupDetail', 'WalletOverview', 'AuthChallenge']),
     );
-    expect(JSON.stringify(doc.paths['/groups/{address}'].get?.responses['200'])).toContain(
+    expect(JSON.stringify(doc.paths['/v1/groups/{address}'].get?.responses['200'])).toContain(
       'GroupDetail',
     );
   });
@@ -58,8 +58,8 @@ describe('API docs (e2e)', () => {
       in: 'cookie',
       name: 'susu_session',
     });
-    expect(doc.paths['/me'].get?.security).toEqual([{ session: [] }]);
-    expect(doc.paths['/groups'].get?.security).toBeUndefined();
+    expect(doc.paths['/v1/me'].get?.security).toEqual([{ session: [] }]);
+    expect(doc.paths['/v1/groups'].get?.security).toBeUndefined();
   });
 
   it('serves the UI at /docs and the JSON at /docs/json', async () => {

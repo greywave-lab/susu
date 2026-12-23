@@ -144,8 +144,12 @@ export const sessionSchema = z
 export const errorSchema = z
   .object({
     statusCode: z.number().int(),
-    message: z.union([z.string(), z.array(z.unknown())]),
-    error: z.string().optional(),
+    error: z.string().meta({ example: 'Bad Request' }),
+    message: z.string(),
+    errors: z
+      .array(z.object({ path: z.string(), message: z.string() }))
+      .optional()
+      .meta({ description: 'Field-level problems, on validation errors (400)' }),
   })
   .meta({ id: 'Error' });
 
