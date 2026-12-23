@@ -2,19 +2,19 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowRight, CalendarDays, ShieldCheck } from 'lucide-react';
+import { ArrowRight, CalendarDays } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { useServices } from '@/components/providers/services-provider';
 import { BackLink, CopyAddress, TxSheet } from '@/components/susu/shared';
 import { useViewerAddress } from '@/hooks/use-viewer';
 import {
   CADENCES,
+  createFormErrors,
   validateCreateForm,
   type Cadence,
-  type CreateFormErrors,
   type CreateFormValues,
 } from '@/lib/circles/create-form';
-import { MAX_MEMBERS, MIN_MEMBERS } from '@/lib/circles/rules';
+import { MAX_MEMBERS, MIN_MEMBERS } from '@/lib/validation/rules';
 import { formatAmount } from '@/lib/format';
 import { TOKENS } from '@/lib/stellar/tokens';
 import type { CreateCircleInput } from '@/services/contracts/susu-contract-service';
@@ -37,12 +37,30 @@ export function CreateGroupScreen() {
     firstDue: '',
     inviteOnly: false,
   });
-  const [errors, setErrors] = useState<CreateFormErrors>({});
+  // Fields the user has edited: their errors show inline as they type.
+  const [touched, setTouched] = useState<Partial<Record<keyof CreateFormValues, boolean>>>({});
   const [pending, setPending] = useState<CreateCircleInput | null>(null);
   const [created, setCreated] = useState<string | null>(null);
 
-  const set = <K extends keyof CreateFormValues>(key: K, value: CreateFormValues[K]) =>
+  const set = <K extends keyof CreateFormValues>(key: K, value: CreateFormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }));
+    setTouched((current) => ({ ...current, [key]: true }));
+  };
+  const allErrors = createFormErrors(values, new Date());
+  const valid = Object.keys(allErrors).length === 0;
+  const errorFor = (key: keyof CreateFormValues) => (touched[key] ? allErrors[key] : undefined);
+  const hint = (key: keyof CreateFormValues, text: string) => {
+    const error = errorFor(key);
+    return (
+      <small
+        id={`${key}-hint`}
+        className={error ? 'field-error' : undefined}
+        role={error ? 'alert' : undefined}
+      >
+        {error ?? text}
+      </small>
+    );
+  };
   const token = tokens.find((t) => t.address === values.tokenAddress) ?? tokens[0];
   const stake = pending ? formatAmount(pending.contributionAmount.toString(), token.symbol) : '';
 
@@ -80,13 +98,12 @@ export function CreateGroupScreen() {
       <div className="page-wrap form-page">
         <BackLink />
         <div className="form-intro">
-          <span className="eyebrow">START SOMETHING GOOD</span>
+          <span className="eyebrow">NEW CIRCLE</span>
           <h1>Create a circle</h1>
           <p>Set the terms. The contract enforces them for everyone, you included.</p>
         </div>
         <div className="form-card">
           <div className="form-card-head">
-            <span className="form-step">01</span>
             <div>
               <h2>Circle terms</h2>
               <p>These are fixed once the circle is created.</p>
@@ -98,10 +115,9 @@ export function CreateGroupScreen() {
               e.preventDefault();
               const result = validateCreateForm(values, new Date());
               if (!result.ok) {
-                setErrors(result.errors);
+                setTouched({ amount: true, firstDue: true, maxMembers: true, cadence: true });
                 return;
               }
-              setErrors({});
               setPending(result.input);
             }}
             className="create-form"
@@ -116,7 +132,8 @@ export function CreateGroupScreen() {
                     aria-label="Contribution amount"
                     value={values.amount}
                     onChange={(e) => set('amount', e.target.value)}
-                    aria-invalid={!!errors.amount}
+                    aria-invalid={!!errorFor('amount')}
+                    aria-describedby="amount-hint"
                   />
                   <select
                     aria-label="Asset type"
@@ -130,11 +147,12 @@ export function CreateGroupScreen() {
                     ))}
                   </select>
                 </div>
-                <small>{errors.amount ?? 'Every member pays this each cycle.'}</small>
+                {hint('amount', 'Above 0, up to 7 decimals. Every member pays this each cycle.')}
               </label>
               <label className="form-field">
                 <span>Cycle length</span>
                 <select
+                  aria-describedby="cadence-hint"
                   value={values.cadence}
                   onChange={(e) => set('cadence', e.target.value as Cadence)}
                 >
@@ -144,13 +162,14 @@ export function CreateGroupScreen() {
                     </option>
                   ))}
                 </select>
-                <small>Each cycle has this long before its deadline.</small>
+                {hint('cadence', 'Each cycle has this long before its deadline.')}
               </label>
             </div>
             <div className="field-row">
               <label className="form-field">
                 <span>Maximum members</span>
                 <select
+                  aria-describedby="maxMembers-hint"
                   value={values.maxMembers}
                   onChange={(e) => set('maxMembers', Number(e.target.value))}
                 >
@@ -160,10 +179,10 @@ export function CreateGroupScreen() {
                     </option>
                   ))}
                 </select>
-                <small>
-                  {errors.maxMembers ??
-                    'Also the number of cycles. The circle starts automatically when full.'}
-                </small>
+                {hint(
+                  'maxMembers',
+                  `${MIN_MEMBERS} to ${MAX_MEMBERS}. Also the number of cycles; the circle starts when full.`,
+                )}
               </label>
               <label className="form-field">
                 <span>First contribution due (optional)</span>
@@ -173,14 +192,15 @@ export function CreateGroupScreen() {
                     aria-label="First contribution due"
                     value={values.firstDue}
                     onChange={(e) => set('firstDue', e.target.value)}
-                    aria-invalid={!!errors.firstDue}
+                    aria-invalid={!!errorFor('firstDue')}
+                    aria-describedby="firstDue-hint"
                   />
                   <CalendarDays size={17} />
                 </div>
-                <small>
-                  {errors.firstDue ??
-                    'Cycle 1 is due then. If the circle isn’t full by this date, anyone can start it with 2+ members.'}
-                </small>
+                {hint(
+                  'firstDue',
+                  'Within a year. If the circle isn’t full by then, anyone can start it with 2+ members.',
+                )}
               </label>
             </div>
             <label className="form-toggle">
@@ -197,14 +217,11 @@ export function CreateGroupScreen() {
                 </small>
               </span>
             </label>
-            <div className="form-reassurance">
-              <ShieldCheck size={17} />
-              <span>
-                Everyone contributes equally and receives the pot once, in sign-up order. You join
-                first, so you&apos;re paid in cycle 1.
-              </span>
-            </div>
-            <button className="primary-button full" type="submit">
+            <p className="form-terms">
+              Everyone receives the pot once, in sign-up order. You join first, so you&apos;re paid
+              in cycle 1.
+            </p>
+            <button className="primary-button full" type="submit" disabled={!valid}>
               Create circle <ArrowRight size={17} />
             </button>
             <p className="form-terms">
