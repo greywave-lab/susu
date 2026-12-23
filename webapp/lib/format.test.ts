@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, formatTimeUntil } from '@/lib/format';
+import {
+  formatAmount,
+  formatCadence,
+  formatDate,
+  formatDuration,
+  formatTimeUntil,
+  multiplyAmount,
+  parseAmount,
+  sumAmounts,
+} from '@/lib/format';
 
 describe('formatAmount', () => {
   it('converts the smallest unit to whole tokens', () => {
@@ -38,5 +47,48 @@ describe('formatTimeUntil', () => {
 
   it('shows "Now" once the time has passed', () => {
     expect(formatTimeUntil(later(-3), now)).toBe('Now');
+  });
+});
+
+describe('parseAmount', () => {
+  it('converts whole and decimal input to the smallest unit', () => {
+    expect(parseAmount('50')).toBe(500000000n);
+    expect(parseAmount('12.5')).toBe(125000000n);
+    expect(parseAmount(' 0.0000001 ')).toBe(1n);
+  });
+
+  it('rejects zero, negatives, too many decimals and garbage', () => {
+    for (const input of ['0', '0.0', '-1', '1.00000001', 'abc', '', '1e3']) {
+      expect(parseAmount(input)).toBeNull();
+    }
+  });
+});
+
+describe('multiplyAmount and sumAmounts', () => {
+  it('work on amount strings beyond Number precision', () => {
+    expect(multiplyAmount('500000000', 6)).toBe('3000000000');
+    expect(sumAmounts(['1', '2', '9007199254740993'])).toBe('9007199254740996');
+    expect(sumAmounts([])).toBe('0');
+  });
+});
+
+describe('formatCadence and formatDuration', () => {
+  it('names the usual cycle lengths', () => {
+    expect(formatCadence(7 * 86400)).toBe('Weekly');
+    expect(formatCadence(14 * 86400)).toBe('Every 2 weeks');
+    expect(formatCadence(30 * 86400)).toBe('Monthly');
+  });
+
+  it('falls back to the largest whole unit', () => {
+    expect(formatCadence(3 * 86400)).toBe('Every 3 days');
+    expect(formatDuration(60)).toBe('1 min');
+    expect(formatDuration(7200)).toBe('2 hrs');
+    expect(formatDuration(90)).toBe('90 secs');
+  });
+});
+
+describe('formatDate', () => {
+  it('formats an ISO date in UTC', () => {
+    expect(formatDate('2027-01-05T23:30:00Z')).toBe('Jan 5, 2027');
   });
 });

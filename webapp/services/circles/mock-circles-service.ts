@@ -1,20 +1,22 @@
-import type { CircleSummary } from '@/lib/domain/types';
-import { sampleCircles } from '@/lib/sample-data';
+import { buildSampleData, type SampleData } from '@/lib/sample-data';
 import type { CirclesService } from '@/services/circles/circles-service';
 
-/**
- * Serves sample circles until the backend is live. An unknown id falls back
- * to the first circle, as the original demo screens did, so invite links with
- * any code still show a circle.
- */
+/** Serves the sample circles, as the backend would. */
 export class MockCirclesService implements CirclesService {
-  constructor(private readonly circles: CircleSummary[] = sampleCircles) {}
+  constructor(private readonly data: SampleData = buildSampleData()) {}
 
-  async listMyCircles() {
-    return [...this.circles];
+  async listCircles() {
+    return this.data.groups
+      .filter((group) => !group.inviteOnly)
+      .map(({ members: _members, cycles: _cycles, ...circle }) => circle)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
-  async getCircle(id: string) {
-    return this.circles.find((circle) => circle.id === id) ?? this.circles[0] ?? null;
+  async getCircle(address: string) {
+    return this.data.groups.find((group) => group.address === address) ?? null;
+  }
+
+  async listInvites(address: string) {
+    return [...(this.data.invites[address] ?? [])];
   }
 }

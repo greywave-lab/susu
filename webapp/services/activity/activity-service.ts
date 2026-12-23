@@ -1,9 +1,9 @@
-import type { ActivityEntry } from '@/lib/domain/types';
+import type { ChainEvent } from '@/lib/domain/types';
 
-/** Reads the on-chain activity feed, newest first. */
+/** Reads the circles' contract events, newest first. */
 export interface ActivityService {
-  /** Activity across every circle the signed-in member belongs to. */
-  listMyActivity(): Promise<ActivityEntry[]>;
-  /** Activity in one circle. */
-  listCircleActivity(circleId: string): Promise<ActivityEntry[]>;
+  /** Events in one circle. */
+  listCircleActivity(circleAddress: string, limit?: number): Promise<ChainEvent[]>;
+  /** Events across several circles (e.g. a wallet's), merged newest first. */
+  listActivityFor(circleAddresses: string[], limit?: number): Promise<ChainEvent[]>;
 }

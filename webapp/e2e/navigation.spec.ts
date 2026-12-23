@@ -24,11 +24,11 @@ test.describe('mobile', () => {
       'aria-current',
       'page',
     );
-    await expect(page.getByRole('heading', { name: 'Sunday Best Circle' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '50 XLM · Weekly' })).toBeVisible();
 
     await nav.getByRole('link', { name: 'Activity' }).click();
     await expect(page).toHaveURL(/\/activity$/);
-    await expect(page.getByText('Payout released to Kofi')).toBeVisible();
+    await expect(page.getByText('You contributed').first()).toBeVisible();
 
     await nav.getByRole('link', { name: 'Profile' }).click();
     await expect(page).toHaveURL(/\/profile$/);
@@ -49,7 +49,7 @@ test.describe('mobile', () => {
   test('keeps the last content clear of the bottom bar', async ({ page }) => {
     await page.goto('/groups');
     // Wait for the circles to load so the page has its full height before scrolling.
-    await expect(page.getByRole('heading', { name: 'Cousins & Co.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '25 XLM · Every 2 weeks' })).toBeVisible();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect
       .poll(() =>
@@ -92,8 +92,11 @@ test.describe('desktop', () => {
 test('opens a circle from the dashboard', async ({ page }) => {
   await page.goto('/groups');
 
-  await page.getByRole('link', { name: /The Builders Fund/ }).click();
+  await page.getByRole('link', { name: /25 XLM · Every 2 weeks/ }).click();
 
-  await expect(page).toHaveURL(/\/groups\/circle-02$/);
-  await expect(page.getByRole('heading', { name: 'The Builders Fund' })).toBeVisible();
+  await expect(page).toHaveURL(
+    /\/groups\/CA3OVBLDQXNGEPWK7L43PB4DNZBZUPDUNTY3RP3ZACMCL2E5MOSTOWHI$/,
+  );
+  await expect(page.getByRole('heading', { name: '25 XLM · Every 2 weeks' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /join · lock 25 xlm stake/i })).toBeVisible();
 });

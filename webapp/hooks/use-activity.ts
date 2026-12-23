@@ -3,14 +3,21 @@
 import { useServices } from '@/components/providers/services-provider';
 import { useAsync } from '@/hooks/use-async';
 
-/** Activity across the signed-in member's circles. */
-export function useMyActivity() {
+/** Events in one circle, newest first. Bump `version` to reload. */
+export function useCircleActivity(circleAddress: string, version = 0) {
   const { activity } = useServices();
-  return useAsync(() => activity.listMyActivity(), [activity]);
+  return useAsync(
+    () => activity.listCircleActivity(circleAddress),
+    [activity, circleAddress, version],
+  );
 }
 
-/** Activity in one circle. */
-export function useCircleActivity(circleId: string) {
+/** Events across several circles, newest first. */
+export function useActivityFor(circleAddresses: string[] | undefined) {
   const { activity } = useServices();
-  return useAsync(() => activity.listCircleActivity(circleId), [activity, circleId]);
+  const key = (circleAddresses ?? []).join(',');
+  return useAsync(
+    () => (circleAddresses ? activity.listActivityFor(circleAddresses) : Promise.resolve([])),
+    [activity, key],
+  );
 }

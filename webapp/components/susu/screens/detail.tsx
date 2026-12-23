@@ -1,0 +1,533 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import { ArrowRight, Clock3, Link2, Lock, ShieldCheck, Users } from 'lucide-react';
+import { AppShell } from '@/components/layout/app-shell';
+import { useServices } from '@/components/providers/services-provider';
+import { ActivityFeed } from '@/components/susu/activity-feed';
+import {
+  BackLink,
+  CopyAddress,
+  MembersList,
+  PageNotice,
+  TxSheet,
+  avatarFor,
+  deadlineLabel,
+} from '@/components/susu/shared';
+import { ErrorState, LoadingState } from '@/components/susu/states';
+import { useCircleActivity } from '@/hooks/use-activity';
+import { useCircle, useInvites } from '@/hooks/use-circles';
+import { useViewerAddress } from '@/hooks/use-viewer';
+import { describeEvent, hasContributed, who } from '@/lib/activity';
+import {
+  circleActions,
+  currentCycle,
+  MAX_INVITES_PER_CALL,
+  type ActionName,
+} from '@/lib/circles/rules';
+import {
+  circleColor,
+  circleTitle,
+  contributionLabel,
+  nextRecipient,
+  potLabel,
+  rotation,
+  statusLabel,
+  tokenSymbol,
+} from '@/lib/circles/view';
+import type { GroupDetail, Invite } from '@/lib/domain/types';
+import { formatCadence, formatDate, formatDateTime } from '@/lib/format';
+import { parseAccountList, shortAddress } from '@/lib/stellar/address';
+import type { TransactionResult } from '@/services/contracts/susu-contract-service';
+
+interface PendingTx {
+  title: string;
+  amount?: string;
+  note: string;
+  confirmLabel: string;
+  run: () => Promise<TransactionResult>;
+}
+
+const ACTION_ORDER: Exclude<ActionName, 'invite'>[] = [
+  'contribute',
+  'advance',
+  'start',
+  'join',
+  'leave',
+];
+
+export function GroupDetailScreen({ id }: { id: string }) {
+  const { contracts } = useServices();
+  const viewer = useViewerAddress();
+  const [version, setVersion] = useState(0);
+  const [pending, setPending] = useState<PendingTx | null>(null);
+  const circle = useCircle(id, version);
+  const group = circle.data ?? null;
+  const activity = useCircleActivity(id, version);
+  const invites = useInvites(id, group?.inviteOnly ?? false, version);
+
+  if (circle.status === 'loading') {
+    return (
+      <AppShell>
+        <LoadingState label="Loading circle…" />
+      </AppShell>
+    );
+  }
+  if (circle.status === 'error' || !group) {
+    return (
+      <AppShell>
+        <ErrorState message="We couldn't find that circle." />
+      </AppShell>
+    );
+  }
+
+  const now = new Date();
+  const events = activity.data ?? [];
+  const inviteList = invites.data ?? [];
+  const cycle = currentCycle(group);
+  const actions = circleActions(
+    group,
+    {
+      address: viewer.address,
+      invited: !!viewer.address && inviteList.some((i) => i.walletAddress === viewer.address),
+      paidCurrentCycle: cycle ? hasContributed(events, viewer.address, cycle.number) : false,
+    },
+    now,
+  );
+  const symbol = tokenSymbol(group);
+  const contribution = contributionLabel(group);
+  const recipient = nextRecipient(group);
+  const members = rotation(group);
+
+  const txFor = (action: Exclude<ActionName, 'invite'>): PendingTx => {
+    switch (action) {
+      case 'join':
+        return {
+          title: 'Join and lock your stake',
+          amount: contribution,
+          note: 'Joining locks one contribution as your stake. It covers a payment you miss, and is refunded when the circle completes.',
+          confirmLabel: 'Join circle',
+          run: () => contracts.joinCircle(group.address),
+        };
+      case 'leave':
+        return {
+          title: 'Leave this circle',
+          amount: contribution,
+          note: 'You can leave until the circle starts. Your stake is refunded and everyone after you moves up one place.',
+          confirmLabel: 'Leave and refund my stake',
+          run: () => contracts.leaveCircle(group.address),
+        };
+      case 'start':
+        return {
+          title: 'Start the circle',
+          note: `Starts with the ${group.memberCount} current members, so it runs ${group.memberCount} cycles. Cycle 1 opens now${group.firstDue && new Date(group.firstDue) > now ? `, due ${formatDateTime(group.firstDue)}` : ''}.`,
+          confirmLabel: 'Start now',
+          run: () => contracts.startCircle(group.address),
+        };
+      case 'contribute':
+        return {
+          title: `Pay cycle ${cycle?.number ?? ''}`,
+          amount: contribution,
+          note: `Held by the contract until the cycle settles, then paid to ${recipient ? who(recipient, viewer.address) : 'this cycle’s recipient'}.`,
+          confirmLabel: 'Confirm contribution',
+          run: () => contracts.contribute(group.address),
+        };
+      case 'advance':
+        return {
+          title: `Settle cycle ${cycle?.number ?? ''}`,
+          amount: potLabel(group),
+          note: 'Pays the pot to this cycle’s recipient. Anyone who didn’t pay has it covered from their stake. Then the next cycle opens, or the circle completes and refunds stakes.',
+          confirmLabel: 'Settle cycle',
+          run: () => contracts.advanceCycle(group.address),
+        };
+    }
+  };
+
+  const available = ACTION_ORDER.filter((name) => actions[name].allowed);
+  const blocked = ACTION_ORDER.filter((name) => {
+    const state = actions[name];
+    if (state.allowed) return false;
+    // Only explain actions that matter to this viewer at this stage.
+    if (name === 'join') return group.status === 'forming';
+    if (name === 'contribute') return group.status === 'active';
+    if (name === 'start') return group.status === 'forming';
+    return false;
+  });
+
+  return (
+    <AppShell>
+      <div className="page-wrap detail-page">
+        <BackLink />
+        <div className="detail-title-row">
+          <div>
+            <div className="detail-kicker">
+              <span className={`group-symbol symbol-${circleColor(group.address)}`}>
+                <Users size={16} />
+              </span>
+              <span>
+                {statusLabel(group).toUpperCase()} · CREATED{' '}
+                {formatDate(group.createdAt).toUpperCase()}
+                {group.inviteOnly && ' · INVITE-ONLY'}
+              </span>
+            </div>
+            <h1>{circleTitle(group)}</h1>
+            <p className="detail-subtitle">
+              {group.memberCount}/{group.maxMembers} members · stake {contribution} each · created
+              by {who(group.initiatorAddress, viewer.address)}
+            </p>
+            <CopyAddress address={group.address} label="Copy circle address" />
+          </div>
+          <button
+            className="quiet-button"
+            onClick={() =>
+              void navigator.clipboard
+                ?.writeText(`${window.location.origin}/groups/${group.address}/join`)
+                .catch(() => {})
+            }
+          >
+            <Link2 size={16} />
+            Copy invite link
+          </button>
+        </div>
+        {viewer.isDemo && (
+          <PageNotice text="Sample circle. Connect a wallet to act as yourself; actions here are simulated." />
+        )}
+        <div className="detail-grid">
+          <section className="rotation-card">
+            <div className="card-eyebrow-row">
+              <span className="eyebrow">THE ROTATION · SIGN-UP ORDER</span>
+              <span className="cycle-pill">
+                <span />
+                {group.status === 'active'
+                  ? `CYCLE ${group.currentCycle} OF ${group.memberCount}`
+                  : statusLabel(group).toUpperCase()}
+              </span>
+            </div>
+            <div className="rotation-stage">
+              <div className="wheel-ring wheel-outer" />
+              <div className="wheel-ring wheel-inner" />
+              <div className="wheel-center">
+                <span className="center-caption">
+                  {group.status === 'active'
+                    ? 'THIS CYCLE'
+                    : group.status === 'forming'
+                      ? 'FIRST IN LINE'
+                      : 'ALL PAID'}
+                </span>
+                {recipient ? (
+                  <>
+                    <div className="recipient-avatar">
+                      {avatarFor(recipient).initials}
+                      <i />
+                    </div>
+                    <strong>{who(recipient, viewer.address)}</strong>
+                    <span className="recipient-sub">
+                      {group.status === 'active' ? 'receives the pot' : 'is paid in cycle 1'}
+                    </span>
+                  </>
+                ) : (
+                  <strong>Completed</strong>
+                )}
+              </div>
+              {members.map((member, i) => {
+                const angle = -90 + (360 / members.length) * i;
+                const rad = (angle * Math.PI) / 180;
+                const x = 50 + 42 * Math.cos(rad);
+                const y = 50 + 42 * Math.sin(rad);
+                const { initials, color } = avatarFor(member.walletAddress);
+                return (
+                  <div
+                    key={member.walletAddress}
+                    className={`wheel-member ${member.walletAddress === recipient ? 'is-recipient' : ''}`}
+                    style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${i * -0.65}s` }}
+                  >
+                    <span className={`avatar ${color}`}>{initials}</span>
+                    <small>{who(member.walletAddress, viewer.address)}</small>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="wheel-legend">
+              <span>
+                <i className="legend-gold" />
+                {group.status === 'active' ? 'This cycle’s recipient' : 'First recipient'}
+              </span>
+              <span>
+                <i className="legend-slate" />
+                Members
+              </span>
+            </div>
+            <div className="rotation-footer">
+              <div>
+                <span className="eyebrow">
+                  {group.status === 'forming' ? 'POT WHEN FULL' : 'POT PER CYCLE'}
+                </span>
+                <strong>{potLabel(group)}</strong>
+              </div>
+              <div className="rotation-footer-rule" />
+              <div>
+                <span className="eyebrow">
+                  {group.status === 'active' ? 'CYCLE DEADLINE' : 'SCHEDULE'}
+                </span>
+                <strong>
+                  <Clock3 size={15} />
+                  {deadlineLabel(group, now)}
+                </strong>
+              </div>
+            </div>
+          </section>
+          <section className="contribution-card">
+            <div className="contribution-card-head">
+              <span className="eyebrow">
+                {cycle ? `CYCLE ${cycle.number} · CONTRIBUTION` : 'CONTRIBUTION PER CYCLE'}
+              </span>
+              <div className="contribution-amount">
+                <strong>{contribution.replace(` ${symbol}`, '')}</strong>
+                <span>{symbol}</span>
+              </div>
+              <span className="cadence-label usd-equivalent">
+                {formatCadence(group.cycleDuration)}
+              </span>
+            </div>
+            {cycle ? (
+              <>
+                <div className="progress-label">
+                  <span>Contributions received</span>
+                  <strong>
+                    {cycle.contributions} / {group.memberCount}
+                  </strong>
+                </div>
+                <div className="progress-track">
+                  <div
+                    style={{
+                      width: `${Math.round((cycle.contributions / group.memberCount) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="progress-label">
+                  <span>{group.status === 'forming' ? 'Members joined' : 'Cycles completed'}</span>
+                  <strong>
+                    {group.status === 'forming'
+                      ? `${group.memberCount} / ${group.maxMembers}`
+                      : `${group.memberCount} / ${group.memberCount}`}
+                  </strong>
+                </div>
+                <div className="progress-track">
+                  <div
+                    style={{
+                      width: `${group.status === 'forming' ? Math.round((group.memberCount / group.maxMembers) * 100) : 100}%`,
+                    }}
+                  />
+                </div>
+                {group.status === 'forming' && (
+                  <p className="card-note">
+                    {group.firstDue
+                      ? `First contributions due ${formatDateTime(group.firstDue)}. Starts when full, when the creator starts it, or by anyone once that date passes.`
+                      : 'Starts when full, or when the creator starts it with at least 2 members.'}
+                  </p>
+                )}
+              </>
+            )}
+            <div className="action-list">
+              {available.map((name) => (
+                <button
+                  key={name}
+                  className={name === available[0] ? 'primary-button full' : 'quiet-button full'}
+                  onClick={() => setPending(txFor(name))}
+                >
+                  {ACTION_LABEL[name](contribution)}
+                  <ArrowRight size={16} />
+                </button>
+              ))}
+              {blocked.map((name) => {
+                const state = actions[name];
+                return state.allowed ? null : (
+                  <p key={name} className="action-blocked">
+                    <Lock size={14} /> {state.reason}
+                  </p>
+                );
+              })}
+              {available.length === 0 && blocked.length === 0 && (
+                <p className="action-blocked">Nothing to do here right now.</p>
+              )}
+            </div>
+            <div className="secured-note">
+              <ShieldCheck size={15} />
+              Held by the circle&apos;s contract until each payout
+            </div>
+          </section>
+        </div>
+        <section className="activity-section">
+          <div className="activity-heading">
+            <div>
+              <span className="eyebrow">PAYOUT ORDER</span>
+              <h2>Members</h2>
+            </div>
+          </div>
+          <MembersList circle={group} viewer={viewer.address} />
+        </section>
+        {group.inviteOnly && (
+          <InvitesPanel
+            group={group}
+            invites={inviteList}
+            canManage={actions.invite.allowed}
+            onInvite={(addresses) =>
+              setPending({
+                title: `Invite ${addresses.length} ${addresses.length === 1 ? 'wallet' : 'wallets'}`,
+                note: `Lets ${addresses.map(shortAddress).join(', ')} join. Invites are public on-chain.`,
+                confirmLabel: 'Send invites',
+                run: () => contracts.inviteMembers(group.address, addresses),
+              })
+            }
+            onRevoke={(address) =>
+              setPending({
+                title: 'Revoke invite',
+                note: `${shortAddress(address)} will no longer be able to join. It doesn’t remove anyone who already joined.`,
+                confirmLabel: 'Revoke invite',
+                run: () => contracts.revokeInvite(group.address, address),
+              })
+            }
+          />
+        )}
+        <section className="activity-section">
+          <div className="activity-heading">
+            <div>
+              <span className="eyebrow">THE CIRCLE, IN MOTION</span>
+              <h2>Recent activity</h2>
+            </div>
+          </div>
+          {activity.status === 'success' ? (
+            <ActivityFeed
+              entries={events.map((e) => describeEvent(e, { symbol, viewer: viewer.address }))}
+            />
+          ) : activity.status === 'error' ? (
+            <ErrorState message="We couldn't load activity." />
+          ) : (
+            <LoadingState label="Loading activity…" />
+          )}
+          <Link className="activity-more" href="/activity">
+            View all activity <ArrowRight size={15} />
+          </Link>
+        </section>
+      </div>
+      <TxSheet
+        open={!!pending}
+        eyebrow={circleTitle(group).toUpperCase()}
+        title={pending?.title ?? ''}
+        amount={pending?.amount}
+        note={pending?.note ?? ''}
+        confirmLabel={pending?.confirmLabel ?? 'Confirm'}
+        onConfirm={() => pending!.run()}
+        onClose={() => setPending(null)}
+        onDone={() => setVersion((v) => v + 1)}
+      />
+    </AppShell>
+  );
+}
+
+const ACTION_LABEL: Record<Exclude<ActionName, 'invite'>, (contribution: string) => string> = {
+  contribute: (c) => `Contribute ${c}`,
+  advance: () => 'Settle this cycle',
+  start: () => 'Start the circle',
+  join: (c) => `Join · lock ${c} stake`,
+  leave: () => 'Leave and get my stake back',
+};
+
+function InvitesPanel({
+  group,
+  invites,
+  canManage,
+  onInvite,
+  onRevoke,
+}: {
+  group: GroupDetail;
+  invites: Invite[];
+  canManage: boolean;
+  onInvite: (addresses: string[]) => void;
+  onRevoke: (address: string) => void;
+}) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const memberSet = new Set(group.members.map((m) => m.walletAddress));
+  const pendingInvites = invites.filter((i) => !memberSet.has(i.walletAddress));
+
+  return (
+    <section className="activity-section invites-panel">
+      <div className="activity-heading">
+        <div>
+          <span className="eyebrow">INVITE-ONLY</span>
+          <h2>
+            Invites <span className="count">{pendingInvites.length}</span>
+          </h2>
+        </div>
+      </div>
+      <p className="card-note">
+        Only invited wallets can join. Invites and membership are public on-chain.
+        {group.status === 'forming' ? '' : ' Invites closed when the circle started.'}
+      </p>
+      {canManage && (
+        <form
+          className="invite-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const { valid, invalid } = parseAccountList(text);
+            const fresh = valid.filter(
+              (a) => !memberSet.has(a) && !invites.some((i) => i.walletAddress === a),
+            );
+            if (invalid.length) {
+              setError(`Not wallet addresses: ${invalid.slice(0, 3).join(', ')}`);
+            } else if (fresh.length === 0) {
+              setError('Add at least one new wallet address (G…).');
+            } else if (fresh.length > MAX_INVITES_PER_CALL) {
+              setError(`At most ${MAX_INVITES_PER_CALL} addresses per invite.`);
+            } else {
+              setError(null);
+              setText('');
+              onInvite(fresh);
+            }
+          }}
+        >
+          <label className="form-field">
+            <span>Wallet addresses to invite</span>
+            <textarea
+              aria-label="Wallet addresses to invite"
+              rows={3}
+              placeholder="G… addresses, separated by spaces, commas or new lines"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+          </label>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="primary-button" type="submit">
+            Invite
+          </button>
+        </form>
+      )}
+      {pendingInvites.length === 0 ? (
+        <p className="activity-empty">No open invites.</p>
+      ) : (
+        <ul className="invite-list" aria-label="Open invites">
+          {pendingInvites.map((invite) => (
+            <li key={invite.walletAddress}>
+              <code>{shortAddress(invite.walletAddress)}</code>
+              <small>invited {formatDate(invite.invitedAt)}</small>
+              {canManage && (
+                <button className="text-link" onClick={() => onRevoke(invite.walletAddress)}>
+                  Revoke
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

@@ -1,24 +1,27 @@
 import { ApiError } from '@/lib/api/errors';
 import type { HttpClient } from '@/lib/api/http-client';
+import type { Circle, GroupDetail, Invite } from '@/lib/domain/types';
 import type { CirclesService } from '@/services/circles/circles-service';
-import { type CircleDto, toCircleSummary } from '@/services/circles/circle-dto';
 
-/** Reads circles from the backend. Endpoints are provisional until feat/backend-groups-api. */
+/** Reads circles from the backend (`GET /groups`, `/groups/:address`, `/groups/:address/invites`). */
 export class ApiCirclesService implements CirclesService {
   constructor(private readonly http: HttpClient) {}
 
-  async listMyCircles() {
-    const circles = await this.http.get<CircleDto[]>('/me/groups');
-    return circles.map((dto) => toCircleSummary(dto));
+  listCircles() {
+    return this.http.get<Circle[]>('/groups?limit=100');
   }
 
-  async getCircle(id: string) {
+  async getCircle(address: string) {
     try {
-      const dto = await this.http.get<CircleDto>(`/groups/${encodeURIComponent(id)}`);
-      return toCircleSummary(dto);
+      return await this.http.get<GroupDetail>(`/groups/${encodeURIComponent(address)}`);
     } catch (error) {
-      if (error instanceof ApiError && error.isNotFound) return null;
+      // 404: no such circle. 400: not a contract address at all.
+      if (error instanceof ApiError && (error.isNotFound || error.status === 400)) return null;
       throw error;
     }
+  }
+
+  listInvites(address: string) {
+    return this.http.get<Invite[]>(`/groups/${encodeURIComponent(address)}/invites`);
   }
 }
