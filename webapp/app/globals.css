@@ -474,6 +474,40 @@ main {
   background: #37496b;
   transform: translateY(-1px);
 }
+/* Inline field error under a form input. */
+.form-field small.field-error,
+.form-error {
+  color: #a3412a;
+}
+/* Disabled until the form is valid. */
+.primary-button:disabled,
+.join-submit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+/* Plain-language circle status: Forming / Active / Completed. */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.status-forming {
+  background: rgba(202, 158, 74, 0.16);
+  color: #8a6a2c;
+}
+.status-active {
+  background: rgba(41, 57, 87, 0.1);
+  color: var(--indigo);
+}
+.status-completed {
+  background: rgba(187, 104, 79, 0.12);
+  color: #8e4c39;
+}
 .ghost-button {
   min-height: 46px;
   padding: 0 19px;

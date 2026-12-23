@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowRight, Clock3, Link2, Lock, ShieldCheck, Users } from 'lucide-react';
+import { ArrowRight, Clock3, Link2, Lock, Users } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { useServices } from '@/components/providers/services-provider';
 import { ActivityFeed } from '@/components/susu/activity-feed';
@@ -15,17 +15,12 @@ import {
   avatarFor,
   deadlineLabel,
 } from '@/components/susu/shared';
-import { ErrorState, LoadingState } from '@/components/susu/states';
+import { EmptyState, ErrorState, InvalidCircleState, LoadingState } from '@/components/susu/states';
 import { useCircleActivity } from '@/hooks/use-activity';
 import { useCircle, useInvites } from '@/hooks/use-circles';
 import { useViewerAddress } from '@/hooks/use-viewer';
 import { describeEvent, hasContributed, who } from '@/lib/activity';
-import {
-  circleActions,
-  currentCycle,
-  MAX_INVITES_PER_CALL,
-  type ActionName,
-} from '@/lib/circles/rules';
+import { circleActions, currentCycle, type ActionName } from '@/lib/circles/rules';
 import {
   circleColor,
   circleTitle,
@@ -33,12 +28,14 @@ import {
   nextRecipient,
   potLabel,
   rotation,
+  statusDetail,
   statusLabel,
   tokenSymbol,
 } from '@/lib/circles/view';
 import type { GroupDetail, Invite } from '@/lib/domain/types';
 import { formatCadence, formatDate, formatDateTime } from '@/lib/format';
-import { parseAccountList, shortAddress } from '@/lib/stellar/address';
+import { isContractAddress, shortAddress } from '@/lib/stellar/address';
+import { MAX_INVITES_PER_CALL, parseInviteList } from '@/lib/validation/rules';
 import type { TransactionResult } from '@/services/contracts/susu-contract-service';
 
 interface PendingTx {
@@ -57,7 +54,19 @@ const ACTION_ORDER: Exclude<ActionName, 'invite'>[] = [
   'leave',
 ];
 
+/** A circle's page. An invalid address in the URL is caught before any API call. */
 export function GroupDetailScreen({ id }: { id: string }) {
+  if (!isContractAddress(id)) {
+    return (
+      <AppShell>
+        <InvalidCircleState />
+      </AppShell>
+    );
+  }
+  return <GroupDetail id={id} />;
+}
+
+function GroupDetail({ id }: { id: string }) {
   const { contracts } = useServices();
   const viewer = useViewerAddress();
   const [version, setVersion] = useState(0);
@@ -165,30 +174,32 @@ export function GroupDetailScreen({ id }: { id: string }) {
               <span className={`group-symbol symbol-${circleColor(group.address)}`}>
                 <Users size={16} />
               </span>
+              <span className={`status-pill status-${group.status}`}>{statusLabel(group)}</span>
               <span>
-                {statusLabel(group).toUpperCase()} · CREATED{' '}
-                {formatDate(group.createdAt).toUpperCase()}
-                {group.inviteOnly && ' · INVITE-ONLY'}
+                {statusDetail(group)}
+                {group.inviteOnly && ' · Invite-only'}
               </span>
             </div>
             <h1>{circleTitle(group)}</h1>
             <p className="detail-subtitle">
-              {group.memberCount}/{group.maxMembers} members · stake {contribution} each · created
-              by {who(group.initiatorAddress, viewer.address)}
+              Stake {contribution} each · created by {who(group.initiatorAddress, viewer.address)}{' '}
+              on {formatDate(group.createdAt)}
             </p>
             <CopyAddress address={group.address} label="Copy circle address" />
           </div>
-          <button
-            className="quiet-button"
-            onClick={() =>
-              void navigator.clipboard
-                ?.writeText(`${window.location.origin}/groups/${group.address}/join`)
-                .catch(() => {})
-            }
-          >
-            <Link2 size={16} />
-            Copy invite link
-          </button>
+          {group.status === 'forming' && (
+            <button
+              className="quiet-button"
+              onClick={() =>
+                void navigator.clipboard
+                  ?.writeText(`${window.location.origin}/groups/${group.address}/join`)
+                  .catch(() => {})
+              }
+            >
+              <Link2 size={16} />
+              Copy invite link
+            </button>
+          )}
         </div>
         {viewer.isDemo && (
           <PageNotice text="Sample circle. Connect a wallet to act as yourself; actions here are simulated." />
@@ -352,12 +363,12 @@ export function GroupDetailScreen({ id }: { id: string }) {
                 );
               })}
               {available.length === 0 && blocked.length === 0 && (
-                <p className="action-blocked">Nothing to do here right now.</p>
+                <p className="action-blocked">
+                  {group.status === 'completed'
+                    ? 'This circle is complete. Every member was paid out and stakes refunded.'
+                    : 'Nothing to do here right now.'}
+                </p>
               )}
-            </div>
-            <div className="secured-note">
-              <ShieldCheck size={15} />
-              Held by the circle&apos;s contract until each payout
             </div>
           </section>
         </div>
@@ -400,7 +411,9 @@ export function GroupDetailScreen({ id }: { id: string }) {
               <h2>Recent activity</h2>
             </div>
           </div>
-          {activity.status === 'success' ? (
+          {activity.status === 'success' && events.length === 0 ? (
+            <EmptyState message="No activity yet." />
+          ) : activity.status === 'success' ? (
             <ActivityFeed
               entries={events.map((e) => describeEvent(e, { symbol, viewer: viewer.address }))}
             />
@@ -451,9 +464,11 @@ function InvitesPanel({
   onRevoke: (address: string) => void;
 }) {
   const [text, setText] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [touched, setTouched] = useState(false);
   const memberSet = new Set(group.members.map((m) => m.walletAddress));
   const pendingInvites = invites.filter((i) => !memberSet.has(i.walletAddress));
+  const parsed = parseInviteList(text, [...memberSet, ...invites.map((i) => i.walletAddress)]);
+  const showError = touched && text.trim() !== '' && parsed.error;
 
   return (
     <section className="activity-section invites-panel">
@@ -472,47 +487,47 @@ function InvitesPanel({
       {canManage && (
         <form
           className="invite-form"
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            const { valid, invalid } = parseAccountList(text);
-            const fresh = valid.filter(
-              (a) => !memberSet.has(a) && !invites.some((i) => i.walletAddress === a),
-            );
-            if (invalid.length) {
-              setError(`Not wallet addresses: ${invalid.slice(0, 3).join(', ')}`);
-            } else if (fresh.length === 0) {
-              setError('Add at least one new wallet address (G…).');
-            } else if (fresh.length > MAX_INVITES_PER_CALL) {
-              setError(`At most ${MAX_INVITES_PER_CALL} addresses per invite.`);
-            } else {
-              setError(null);
-              setText('');
-              onInvite(fresh);
-            }
+            setTouched(true);
+            if (parsed.error) return;
+            setText('');
+            setTouched(false);
+            onInvite(parsed.addresses);
           }}
         >
           <label className="form-field">
             <span>Wallet addresses to invite</span>
             <textarea
               aria-label="Wallet addresses to invite"
+              aria-invalid={!!showError}
+              aria-describedby="invite-help"
               rows={3}
               placeholder="G… addresses, separated by spaces, commas or new lines"
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value);
+                setTouched(true);
+              }}
             />
+            <small id="invite-help">
+              Up to {MAX_INVITES_PER_CALL} per invite
+              {parsed.addresses.length > 0 && ` · ${parsed.addresses.length} ready`}
+            </small>
           </label>
-          {error && (
+          {showError && (
             <p className="form-error" role="alert">
-              {error}
+              {parsed.error}
             </p>
           )}
-          <button className="primary-button" type="submit">
+          <button className="primary-button" type="submit" disabled={!!parsed.error}>
             Invite
           </button>
         </form>
       )}
       {pendingInvites.length === 0 ? (
-        <p className="activity-empty">No open invites.</p>
+        <EmptyState message="No open invites." />
       ) : (
         <ul className="invite-list" aria-label="Open invites">
           {pendingInvites.map((invite) => (

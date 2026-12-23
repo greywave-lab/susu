@@ -147,3 +147,24 @@ test('the create form renders its fields and submit button', async ({ page }) =>
   await submit.scrollIntoViewIfNeeded();
   await expect(submit).toBeInViewport();
 });
+
+test('an invalid circle address in the URL shows the invalid state', async ({ page }) => {
+  await page.goto('/groups/not-a-circle');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText(
+    "That link doesn't point to a circle",
+  );
+  await expect(page.getByRole('link', { name: /back to circles/i })).toBeVisible();
+});
+
+test('the create form validates as you type', async ({ page }) => {
+  await page.goto('/groups/new');
+  const amount = page.getByRole('textbox', { name: 'Contribution amount' });
+  const submit = page.getByRole('main').locator('form button[type="submit"]');
+
+  await amount.fill('1.12345678');
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('at most 7 decimals');
+  await expect(submit).toBeDisabled();
+
+  await amount.fill('25');
+  await expect(submit).toBeEnabled();
+});

@@ -7,7 +7,7 @@ import { AppShell } from '@/components/layout/app-shell';
 import { useServices } from '@/components/providers/services-provider';
 import { useWallet } from '@/components/providers/wallet-provider';
 import { AvatarStack, BackLink, PageNotice, TxSheet } from '@/components/susu/shared';
-import { ErrorState, LoadingState } from '@/components/susu/states';
+import { ErrorState, InvalidCircleState, LoadingState } from '@/components/susu/states';
 import { useCircle, useInvites } from '@/hooks/use-circles';
 import { useViewerAddress } from '@/hooks/use-viewer';
 import { who } from '@/lib/activity';
@@ -18,11 +18,25 @@ import {
   circleTitle,
   contributionLabel,
   rotation,
+  statusDetail,
   statusLabel,
 } from '@/lib/circles/view';
 import { formatCadence, formatDateTime, formatDuration } from '@/lib/format';
+import { isContractAddress } from '@/lib/stellar/address';
 
+/** The invite page. An invalid address in the URL is caught before any API call. */
 export function JoinGroupScreen({ id }: { id: string }) {
+  if (!isContractAddress(id)) {
+    return (
+      <AppShell>
+        <InvalidCircleState />
+      </AppShell>
+    );
+  }
+  return <JoinGroup id={id} />;
+}
+
+function JoinGroup({ id }: { id: string }) {
   const { contracts } = useServices();
   const wallet = useWallet();
   const viewer = useViewerAddress();
@@ -63,16 +77,9 @@ export function JoinGroupScreen({ id }: { id: string }) {
     <AppShell>
       <div className="page-wrap join-page">
         <BackLink href="/groups" />
-        <div className="join-hero-icon">
-          <Users size={23} />
-        </div>
         <span className="eyebrow">{group.inviteOnly ? 'INVITE-ONLY CIRCLE' : 'OPEN CIRCLE'}</span>
-        <h1>
-          Join a circle
-          <br />
-          of good people.
-        </h1>
-        <p className="join-description">Here&apos;s exactly what the contract will hold you to.</p>
+        <h1>Join this circle</h1>
+        <p className="join-description">These are the terms the contract holds every member to.</p>
         <div className="join-summary">
           <div className="join-summary-header">
             <div className={`group-symbol symbol-${circleColor(group.address)}`}>
@@ -84,8 +91,7 @@ export function JoinGroupScreen({ id }: { id: string }) {
                 {circleSubtitle(group)} · created by {who(group.initiatorAddress, viewer.address)}
               </p>
             </div>
-            <span className="active-dot-label">
-              <i />
+            <span className={`status-pill status-${group.status}`} title={statusDetail(group)}>
               {statusLabel(group)}
             </span>
           </div>

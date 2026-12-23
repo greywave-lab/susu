@@ -104,6 +104,7 @@ app/ (routes)
 | `lib/api/`              | The HTTP client. It sends `credentials: 'include'` so the backend's httpOnly session cookie travels with every request. The webapp never stores tokens, including in localStorage |
 | `lib/domain/`           | Types the UI works with. They mirror the backend's API responses                                                                                                                  |
 | `lib/circles/`          | `rules.ts`: who may join, leave, start, contribute, settle and invite, mirroring the contracts. `view.ts`: titles, pot, status. `create-form.ts`: the `GroupConfig` checks        |
+| `lib/validation/`       | `rules.ts`: every input rule (addresses, amount, cycle, members, first due date, invites, pagination), mirroring the contracts and the backend                                    |
 | `lib/stellar/`          | Address validation and shortening, the asset list per network, explorer links                                                                                                     |
 | `lib/activity.ts`       | Turns contract events into feed entries                                                                                                                                           |
 | `lib/`                  | Formatting helpers and sample data                                                                                                                                                |
@@ -112,13 +113,31 @@ app/ (routes)
 
 ### Backend routes used
 
-| Service           | Route                           | Returns                                                 |
-| ----------------- | ------------------------------- | ------------------------------------------------------- |
-| `CirclesService`  | `GET /groups`                   | Circles anyone can browse (invite-only ones are hidden) |
-| `CirclesService`  | `GET /groups/:address`          | One circle with members and cycles                      |
-| `CirclesService`  | `GET /groups/:address/invites`  | An invite-only circle's open invites                    |
-| `MembersService`  | `GET /members/:address`         | A wallet's circles, created circles and profile         |
-| `ActivityService` | `GET /groups/:address/activity` | A circle's contract events; merged across circles here  |
+The API is versioned: the HTTP client prefixes every path with
+`API_VERSION` (`'v1'`, in `lib/api/config.ts`), so `GET /groups` is sent as
+`/api/v1/groups` and `next.config.mjs` rewrites `/api/*` to the backend.
+Services name paths without the version.
+
+| Service           | Route                              | Returns                                                 |
+| ----------------- | ---------------------------------- | ------------------------------------------------------- |
+| `CirclesService`  | `GET /v1/groups`                   | Circles anyone can browse (invite-only ones are hidden) |
+| `CirclesService`  | `GET /v1/groups/:address`          | One circle with members and cycles                      |
+| `CirclesService`  | `GET /v1/groups/:address/invites`  | An invite-only circle's open invites                    |
+| `MembersService`  | `GET /v1/members/:address`         | A wallet's circles, created circles and profile         |
+| `ActivityService` | `GET /v1/groups/:address/activity` | A circle's contract events; merged across circles here  |
+
+### Error handling
+
+The backend answers errors as
+`{ statusCode, error, message, errors?: [{ path, message }] }`. The client
+turns them into an `ApiError` with `status`, `code` (the `error` name),
+`message` and `fieldErrors` (`error.fieldError('limit')` for one field).
+`message` may also be a list; the first entry is used.
+
+- `429 Too Many Requests` reads `Retry-After` into `retryAfterSeconds`, and the
+  message becomes "Too many requests. Try again in 12s."
+- A network failure is an `ApiError` with status `0`.
+- `404` on a circle shows "We couldn't find that circle."
 
 With sample data and no wallet connected, the screens act as the sample
 "you" (`useViewerAddress`), and say so on the page.
@@ -140,6 +159,40 @@ With sample data and no wallet connected, the screens act as the sample
   time and can revoke invites until the circle starts. Invites and membership
   are public on-chain, which is why the UI says "invite-only", not "private".
 - The invite link is `/groups/<circle address>/join`.
+
+## Validation rules
+
+All in `lib/validation/rules.ts`. They match the contracts' `GroupConfig` and
+the backend's request checks, so a form only submits what both accept.
+
+| Input                     | Rule                                                                   |
+| ------------------------- | ---------------------------------------------------------------------- |
+| Wallet address            | A `G…` account strkey with a valid checksum                            |
+| Circle and asset address  | A `C…` contract strkey with a valid checksum                           |
+| Contribution amount       | Above 0, at most 7 decimal places                                      |
+| Cycle length              | 60 seconds to 31,536,000 seconds (365 days)                            |
+| Maximum members           | 2 to 12                                                                |
+| First contribution due    | Optional; after now and at most 365 days ahead                         |
+| Invites                   | 1 to 20 unique `G…` addresses per call, not already invited or members |
+| Pagination (`/v1/groups`) | `limit` 1–100 (default 20), `offset` 0 or more                         |
+| Activity (`?limit=`)      | 1–100 (default 50)                                                     |
+
+Forms check as you type: errors show under the field (`aria-invalid`,
+`aria-describedby`, `role="alert"`) and the submit button stays disabled
+until the form is valid. This covers the create form, the invite box and the
+"Have an invite?" box. A circle address in the URL (`/groups/:address`,
+`/groups/:address/join`) is checked before any API call; an invalid one shows
+"That link doesn't point to a circle".
+
+Strkeys are checked by `lib/stellar/address.ts` (base32, version byte and
+CRC16), so the webapp needs neither zod nor the Stellar SDK for this.
+
+## Circle status
+
+Circles show the contract's stage in plain words: **Forming**, **Active** or
+**Completed**, with one line of detail (e.g. "3 of 6 joined", "Cycle 2 of 4").
+Deadlines show as a countdown and the exact UTC time, e.g.
+"2 days, 4 hrs left · Jan 12, 2027, 10:00 AM UTC".
 
 ## Navigation
 

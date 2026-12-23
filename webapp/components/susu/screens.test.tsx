@@ -11,8 +11,14 @@ import {
 } from '@/components/susu/screens';
 import { walletStats } from '@/components/susu/screens/profile';
 import { buildSampleData, overviewFor, SAMPLE_CIRCLES, SAMPLE_WALLETS } from '@/lib/sample-data';
+import { createServices } from '@/services';
 import { MockSusuContractService } from '@/services/contracts/mock-susu-contract-service';
 import { renderWithServices } from '@/test/render';
+
+/** A valid contract address with no circle behind it (the testnet XLM asset contract). */
+const UNKNOWN_CIRCLE = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
+
+const mockServices = () => createServices({ dataSource: 'mock' });
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/groups',
@@ -44,6 +50,25 @@ describe('GroupsScreen', () => {
     });
 
     expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load your circles.");
+  });
+});
+
+describe('Have an invite?', () => {
+  it('enables Go only for a circle address or invite link', async () => {
+    const user = userEvent.setup();
+    renderWithServices(<GroupsScreen />);
+    const input = screen.getByRole('textbox', { name: 'Circle address or invite link' });
+    const go = input.closest('form')!.querySelector('button[type="submit"]')!;
+    expect(go).toBeDisabled();
+
+    await user.type(input, 'hello');
+    expect(screen.getByRole('alert')).toHaveTextContent('isn’t a circle address');
+    expect(go).toBeDisabled();
+
+    await user.clear(input);
+    await user.type(input, `https://susu-cycle.vercel.app/groups/${SAMPLE_CIRCLES.open}/join`);
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+    expect(go).toBeEnabled();
   });
 });
 
@@ -93,8 +118,36 @@ describe('GroupDetailScreen', () => {
   });
 
   it('says why a circle cannot be found', async () => {
-    renderWithServices(<GroupDetailScreen id="CNOPE" />);
+    renderWithServices(<GroupDetailScreen id={UNKNOWN_CIRCLE} />);
     expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't find that circle.");
+  });
+
+  it('rejects an invalid address in the URL without calling the API', () => {
+    const getCircle = vi.fn();
+    renderWithServices(<GroupDetailScreen id="CNOPE" />, {
+      services: { circles: Object.assign(mockServices().circles, { getCircle }) },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent("That link doesn't point to a circle");
+    expect(getCircle).not.toHaveBeenCalled();
+  });
+
+  it('disables Invite until every address is valid and new', async () => {
+    const user = userEvent.setup();
+    renderWithServices(<GroupDetailScreen id={SAMPLE_CIRCLES.inviteOnly} />);
+
+    const box = await screen.findByRole('textbox', { name: 'Wallet addresses to invite' });
+    const invite = screen.getByRole('button', { name: 'Invite' });
+    expect(invite).toBeDisabled();
+
+    await user.type(box, `${SAMPLE_WALLETS.kwame} ${SAMPLE_WALLETS.kwame}`);
+    expect(box).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent('only be listed once');
+    expect(invite).toBeDisabled();
+
+    await user.clear(box);
+    await user.type(box, SAMPLE_WALLETS.kwame);
+    expect(box).toHaveAttribute('aria-invalid', 'false');
+    expect(invite).toBeEnabled();
   });
 });
 
@@ -113,6 +166,15 @@ describe('JoinGroupScreen', () => {
     expect(contracts.calls[0]).toEqual({ method: 'joinCircle', args: [SAMPLE_CIRCLES.open] });
   });
 
+  it('rejects an invalid address in the URL without calling the API', () => {
+    const getCircle = vi.fn();
+    renderWithServices(<JoinGroupScreen id="not-a-circle" />, {
+      services: { circles: Object.assign(mockServices().circles, { getCircle }) },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent("That link doesn't point to a circle");
+    expect(getCircle).not.toHaveBeenCalled();
+  });
+
   it("doesn't offer joining a circle the wallet already belongs to", async () => {
     renderWithServices(<JoinGroupScreen id={SAMPLE_CIRCLES.active} />);
 
@@ -127,9 +189,31 @@ describe('CreateGroupScreen', () => {
     renderWithServices(<CreateGroupScreen />);
 
     await user.type(screen.getByLabelText('First contribution due'), '2020-01-01T10:00');
-    await user.click(screen.getByRole('button', { name: /Create circle/ }));
 
     expect(screen.getByText('The first due date must be in the future.')).toBeInTheDocument();
+    expect(screen.getByLabelText('First contribution due')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('button', { name: /Create circle/ })).toBeDisabled();
+  });
+
+  it('shows amount errors as you type and disables submit until valid', async () => {
+    const user = userEvent.setup();
+    renderWithServices(<CreateGroupScreen />);
+    const amount = screen.getByRole('textbox', { name: 'Contribution amount' });
+    const submit = screen.getByRole('button', { name: /Create circle/ });
+    expect(submit).toBeEnabled();
+
+    for (const bad of ['0', '1.12345678', 'abc']) {
+      await user.clear(amount);
+      await user.type(amount, bad);
+      expect(screen.getByRole('alert')).toHaveTextContent('Enter an amount above 0');
+      expect(amount).toHaveAttribute('aria-describedby', 'amount-hint');
+      expect(submit).toBeDisabled();
+    }
+
+    await user.clear(amount);
+    await user.type(amount, '0.0000001');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(submit).toBeEnabled();
   });
 
   it('creates an invite-only circle with the GroupConfig values', async () => {

@@ -7,7 +7,7 @@ import { ArrowRight, Coins, Gift, Users, Wallet } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { useWallet } from '@/components/providers/wallet-provider';
 import { GroupCard, PageNotice, SectionHeading } from '@/components/susu/shared';
-import { ErrorState, LoadingState } from '@/components/susu/states';
+import { EmptyState, ErrorState, LoadingState } from '@/components/susu/states';
 import { useCircles, useWalletOverview } from '@/hooks/use-circles';
 import { useViewerAddress } from '@/hooks/use-viewer';
 import { tokenSymbol } from '@/lib/circles/view';
@@ -40,7 +40,9 @@ export function GroupsScreen() {
   const overview = useWalletOverview(viewer.address);
   const browse = useCircles();
   const [joinInput, setJoinInput] = useState('');
-  const [joinError, setJoinError] = useState<string | null>(null);
+  const joinAddress = circleAddressFrom(joinInput);
+  const joinError =
+    joinInput.trim() && !joinAddress ? 'That isn’t a circle address (C…) or invite link.' : null;
 
   const mine = overview.data?.circles ?? [];
   const mineSet = new Set(mine.map((c) => c.address));
@@ -55,7 +57,7 @@ export function GroupsScreen() {
         <SectionHeading
           eyebrow="YOUR COMMUNITY"
           title="My circles"
-          description="A little consistency goes a long way."
+          description="Circles you belong to, and open circles you can join."
           action={
             <Link href="/groups/new" className="primary-button">
               <span className="button-icon">
@@ -108,20 +110,18 @@ export function GroupsScreen() {
                   <strong>{twoDigits(activeCount)}</strong>
                 </span>
               </div>
-              <div className="summary-decoration" />
             </div>
             <div className="list-heading">
               <div>
                 <h2>
                   Your circles <span>{mine.length}</span>
                 </h2>
-                <p>Keep showing up for each other.</p>
               </div>
             </div>
             {overview.status === 'loading' && <LoadingState label="Loading your circles…" />}
             {overview.status === 'error' && <ErrorState message="We couldn't load your circles." />}
             {overview.status === 'success' && mine.length === 0 && (
-              <p className="activity-empty">You haven&apos;t joined a circle yet.</p>
+              <EmptyState message="You haven't joined a circle yet." />
             )}
             {mine.length > 0 && (
               <div className="group-grid">
@@ -147,7 +147,7 @@ export function GroupsScreen() {
         {browse.status === 'loading' && <LoadingState label="Loading open circles…" />}
         {browse.status === 'error' && <ErrorState message="We couldn't load open circles." />}
         {browse.status === 'success' && open.length === 0 && (
-          <p className="activity-empty">No open circles right now.</p>
+          <EmptyState message="No open circles right now." />
         )}
         {open.length > 0 && (
           <div className="group-grid">
@@ -168,24 +168,20 @@ export function GroupsScreen() {
           </div>
           <form
             className="join-input"
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              const address = circleAddressFrom(joinInput);
-              if (!address) {
-                setJoinError('That isn’t a circle address (C…) or invite link.');
-                return;
-              }
-              setJoinError(null);
-              router.push(`/groups/${address}/join`);
+              if (joinAddress) router.push(`/groups/${joinAddress}/join`);
             }}
           >
             <input
               aria-label="Circle address or invite link"
+              aria-invalid={!!joinError}
               placeholder="Circle address (C…) or invite link"
               value={joinInput}
               onChange={(e) => setJoinInput(e.target.value)}
             />
-            <button type="submit" className="join-submit">
+            <button type="submit" className="join-submit" disabled={!joinAddress}>
               Join <ArrowRight size={15} />
             </button>
           </form>

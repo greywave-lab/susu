@@ -1,5 +1,11 @@
-import { MAX_FIRST_DUE_DELAY_MS, MAX_MEMBERS, MIN_MEMBERS } from '@/lib/circles/rules';
 import { parseAmount } from '@/lib/format';
+import {
+  amountError,
+  contractAddressError,
+  cycleDurationError,
+  firstDueError,
+  maxMembersError,
+} from '@/lib/validation/rules';
 import type { CreateCircleInput } from '@/services/contracts/susu-contract-service';
 
 /** Cycle lengths the form offers, in seconds (a month is 30 days). */
@@ -28,49 +34,40 @@ export type CreateFormResult =
   { ok: true; input: CreateCircleInput } | { ok: false; errors: CreateFormErrors };
 
 /**
- * Checks the form against the limits `GroupConfig::is_valid` enforces, and
- * builds the factory's `create_group` config.
+ * Field errors for the form's current values, checked against the limits
+ * `GroupConfig::is_valid` enforces (see lib/validation/rules.ts). Empty when
+ * the form can be submitted.
  */
-export function validateCreateForm(values: CreateFormValues, now: Date): CreateFormResult {
+export function createFormErrors(values: CreateFormValues, now: Date): CreateFormErrors {
   const errors: CreateFormErrors = {};
+  const set = (key: keyof CreateFormValues, error: string | null) => {
+    if (error) errors[key] = error;
+  };
 
-  if (!values.tokenAddress) errors.tokenAddress = 'Choose an asset.';
-
-  const amount = parseAmount(values.amount);
-  if (amount === null) errors.amount = 'Enter an amount above 0, with at most 7 decimals.';
-
+  set(
+    'tokenAddress',
+    values.tokenAddress ? contractAddressError(values.tokenAddress) : 'Choose an asset.',
+  );
+  set('amount', amountError(values.amount));
   const cadence = CADENCES[values.cadence];
-  if (!cadence) errors.cadence = 'Choose a cycle length.';
+  set('cadence', cadence ? cycleDurationError(cadence.seconds) : 'Choose a cycle length.');
+  set('maxMembers', maxMembersError(values.maxMembers));
+  if (values.firstDue) set('firstDue', firstDueError(new Date(values.firstDue), now));
+  return errors;
+}
 
-  if (
-    !Number.isInteger(values.maxMembers) ||
-    values.maxMembers < MIN_MEMBERS ||
-    values.maxMembers > MAX_MEMBERS
-  ) {
-    errors.maxMembers = `Choose ${MIN_MEMBERS} to ${MAX_MEMBERS} members.`;
-  }
-
-  let firstDue: Date | undefined;
-  if (values.firstDue) {
-    firstDue = new Date(values.firstDue);
-    if (Number.isNaN(firstDue.getTime())) {
-      errors.firstDue = 'Enter a valid date and time.';
-    } else if (firstDue.getTime() <= now.getTime()) {
-      errors.firstDue = 'The first due date must be in the future.';
-    } else if (firstDue.getTime() > now.getTime() + MAX_FIRST_DUE_DELAY_MS) {
-      errors.firstDue = 'The first due date can be at most a year ahead.';
-    }
-  }
-
+/** Validates the form and builds the factory's `create_group` config. */
+export function validateCreateForm(values: CreateFormValues, now: Date): CreateFormResult {
+  const errors = createFormErrors(values, now);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
     input: {
       tokenAddress: values.tokenAddress,
-      contributionAmount: amount!,
-      cycleDurationSecs: cadence.seconds,
+      contributionAmount: parseAmount(values.amount)!,
+      cycleDurationSecs: CADENCES[values.cadence].seconds,
       maxMembers: values.maxMembers,
-      firstDue,
+      firstDue: values.firstDue ? new Date(values.firstDue) : undefined,
       inviteOnly: values.inviteOnly,
     },
   };

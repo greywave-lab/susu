@@ -6,17 +6,14 @@ import type { GroupDetail } from '@/lib/domain/types';
  * says why the others won't.
  */
 
-/** Fewest members a circle can start with (`susu_types::MIN_MEMBERS`). */
-export const MIN_MEMBERS = 2;
-
-/** Most members a circle can have (`susu_types::MAX_MEMBERS`). */
-export const MAX_MEMBERS = 12;
-
-/** Most addresses one `invite` call accepts (`MAX_INVITES_PER_CALL`). */
-export const MAX_INVITES_PER_CALL = 20;
-
-/** Furthest ahead a first due date may be (`MAX_FIRST_DUE_DELAY`, one year). */
-export const MAX_FIRST_DUE_DELAY_MS = 365 * 24 * 60 * 60 * 1000;
+// The limits live with the other input rules; re-exported for existing imports.
+export {
+  MAX_FIRST_DUE_DELAY_MS,
+  MAX_INVITES_PER_CALL,
+  MAX_MEMBERS,
+  MIN_MEMBERS,
+} from '@/lib/validation/rules';
+import { MIN_MEMBERS } from '@/lib/validation/rules';
 
 export interface Viewer {
   /** The connected wallet, or null when none is connected. */

@@ -1,6 +1,12 @@
 import { currentCycle } from '@/lib/circles/rules';
 import type { Circle, GroupDetail, Member } from '@/lib/domain/types';
-import { formatAmount, formatCadence, multiplyAmount } from '@/lib/format';
+import {
+  formatAmount,
+  formatCadence,
+  formatDateTime,
+  formatTimeUntil,
+  multiplyAmount,
+} from '@/lib/format';
 import { shortAddress } from '@/lib/stellar/address';
 import { tokenInfo } from '@/lib/stellar/tokens';
 
@@ -48,15 +54,36 @@ export function potLabel(circle: Circle): string {
   return formatAmount(multiplyAmount(circle.contributionAmount, members), tokenSymbol(circle));
 }
 
-export function statusLabel(circle: Circle): string {
+/** The circle's stage in plain words, mirroring the contract's `GroupStatus`. */
+export function statusLabel(circle: Circle): 'Forming' | 'Active' | 'Completed' {
   switch (circle.status) {
     case 'forming':
-      return circle.memberCount >= circle.maxMembers ? 'Full' : 'Accepting members';
+      return 'Forming';
     case 'active':
-      return `Cycle ${circle.currentCycle} of ${circle.memberCount}`;
+      return 'Active';
     case 'completed':
       return 'Completed';
   }
+}
+
+/** One line on where the circle is within its stage. */
+export function statusDetail(circle: Circle): string {
+  switch (circle.status) {
+    case 'forming':
+      return circle.memberCount >= circle.maxMembers
+        ? 'Full'
+        : `${circle.memberCount} of ${circle.maxMembers} joined`;
+    case 'active':
+      return `Cycle ${circle.currentCycle} of ${circle.memberCount}`;
+    case 'completed':
+      return 'Every member paid out';
+  }
+}
+
+/** A countdown and the exact time: "2 days, 4 hrs left · Jan 12, 2027, 10:00 AM UTC". */
+export function countdownLabel(iso: string, now: Date = new Date()): string {
+  const left = formatTimeUntil(new Date(iso), now);
+  return `${left === 'Now' ? 'Passed' : `${left} left`} · ${formatDateTime(iso)}`;
 }
 
 /** Members in rotation (sign-up) order. */
