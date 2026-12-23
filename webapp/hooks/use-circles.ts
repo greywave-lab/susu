@@ -3,14 +3,32 @@
 import { useServices } from '@/components/providers/services-provider';
 import { useAsync } from '@/hooks/use-async';
 
-/** Circles the signed-in member belongs to. */
-export function useMyCircles() {
+/** Circles anyone can browse (invite-only circles aren't listed). */
+export function useCircles() {
   const { circles } = useServices();
-  return useAsync(() => circles.listMyCircles(), [circles]);
+  return useAsync(() => circles.listCircles(), [circles]);
 }
 
-/** One circle by id. `data` is null when it doesn't exist. */
-export function useCircle(id: string) {
+/** One circle with its members and cycles. `data` is null when it doesn't exist. Bump `version` to reload. */
+export function useCircle(address: string, version = 0) {
   const { circles } = useServices();
-  return useAsync(() => circles.getCircle(id), [circles, id]);
+  return useAsync(() => circles.getCircle(address), [circles, address, version]);
+}
+
+/** An invite-only circle's active invites. Empty for open circles. */
+export function useInvites(address: string, inviteOnly: boolean, version = 0) {
+  const { circles } = useServices();
+  return useAsync(
+    () => (inviteOnly ? circles.listInvites(address) : Promise.resolve([])),
+    [circles, address, inviteOnly, version],
+  );
+}
+
+/** A wallet's circles and created circles. `data` is null when no wallet is given. */
+export function useWalletOverview(address: string | null) {
+  const { members } = useServices();
+  return useAsync(
+    () => (address ? members.getWallet(address) : Promise.resolve(null)),
+    [members, address],
+  );
 }
