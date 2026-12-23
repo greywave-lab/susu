@@ -16,6 +16,9 @@ import {
 import { ContributionRepository } from '../../src/repositories/contribution.repository.js';
 import { CycleRepository } from '../../src/repositories/cycle.repository.js';
 import { IndexerCursorRepository } from '../../src/repositories/indexer-cursor.repository.js';
+import { InviteRepository } from '../../src/repositories/invite.repository.js';
+import { Transactor } from '../../src/repositories/transactor.js';
+import type { CircleInvite } from '../../src/domain/circle-invite.js';
 import { MemberRepository } from '../../src/repositories/member.repository.js';
 import { UserRepository } from '../../src/repositories/user.repository.js';
 
@@ -24,6 +27,7 @@ import { UserRepository } from '../../src/repositories/user.repository.js';
 // database.
 
 const newestFirst = (a: Circle, b: Circle) => b.createdAt.getTime() - a.createdAt.getTime();
+const oldestLedgerFirst = (a: Circle, b: Circle) => a.createdLedger - b.createdLedger;
 
 export class InMemoryCircleRepository extends CircleRepository {
   readonly rows = new Map<string, Circle>();
@@ -32,8 +36,23 @@ export class InMemoryCircleRepository extends CircleRepository {
     return Promise.resolve(this.rows.get(address) ?? null);
   }
 
-  list({ limit, offset }: ListCirclesParams) {
-    return Promise.resolve([...this.rows.values()].sort(newestFirst).slice(offset, offset + limit));
+  list({ limit, offset, includeInviteOnly = false }: ListCirclesParams) {
+    return Promise.resolve(
+      [...this.rows.values()]
+        .filter((c) => includeInviteOnly || !c.inviteOnly)
+        .sort(newestFirst)
+        .slice(offset, offset + limit),
+    );
+  }
+
+  listAddresses() {
+    return Promise.resolve([...this.rows.values()].sort(oldestLedgerFirst).map((c) => c.address));
+  }
+
+  listUnfinished() {
+    return Promise.resolve(
+      [...this.rows.values()].filter((c) => c.status !== 'completed').sort(oldestLedgerFirst),
+    );
   }
 
   listByInitiator(walletAddress: string) {
@@ -90,6 +109,11 @@ export class InMemoryCycleRepository extends CycleRepository {
         .filter((c) => c.circleAddress === circleAddress)
         .sort((a, b) => a.number - b.number),
     );
+  }
+
+  find(circleAddress: string, number: number) {
+    const row = this.rows.find((c) => c.circleAddress === circleAddress && c.number === number);
+    return Promise.resolve(row ? { ...row } : null);
   }
 
   upsert(cycle: Cycle) {
@@ -214,6 +238,51 @@ export class InMemoryAuthChallengeRepository extends AuthChallengeRepository {
   }
 }
 
+export class InMemoryInviteRepository extends InviteRepository {
+  readonly rows: CircleInvite[] = [];
+
+  listActive(circleAddress: string) {
+    return Promise.resolve(
+      this.rows
+        .filter((i) => i.circleAddress === circleAddress && i.revokedAt === null)
+        .sort((a, b) => a.invitedAt.getTime() - b.invitedAt.getTime()),
+    );
+  }
+
+  invite(circleAddress: string, walletAddress: string, at: Date) {
+    const row = this.find(circleAddress, walletAddress);
+    if (row) {
+      row.invitedAt = at;
+      row.revokedAt = null;
+    } else {
+      this.rows.push({ circleAddress, walletAddress, invitedAt: at, revokedAt: null });
+    }
+    return Promise.resolve();
+  }
+
+  revoke(circleAddress: string, walletAddress: string, at: Date) {
+    const row = this.find(circleAddress, walletAddress);
+    if (row && row.revokedAt === null) row.revokedAt = at;
+    return Promise.resolve();
+  }
+
+  private find(circleAddress: string, walletAddress: string) {
+    return this.rows.find(
+      (i) => i.circleAddress === circleAddress && i.walletAddress === walletAddress,
+    );
+  }
+}
+
+/** Runs work directly. Tests that need rollback should not rely on this fake. */
+export class InMemoryTransactor extends Transactor {
+  runs = 0;
+
+  run<T>(work: () => Promise<T>) {
+    this.runs++;
+    return work();
+  }
+}
+
 /** A database whose health a test can switch: `up = false` makes ping fail. */
 export class FakeDatabaseHealth extends DatabaseHealth {
   up = true;
@@ -234,6 +303,8 @@ export function inMemoryRepositories() {
     users: new InMemoryUserRepository(),
     cursors: new InMemoryIndexerCursorRepository(),
     challenges: new InMemoryAuthChallengeRepository(),
+    invites: new InMemoryInviteRepository(),
+    transactor: new InMemoryTransactor(),
     database: new FakeDatabaseHealth(),
   };
   const providers = [
@@ -245,6 +316,8 @@ export function inMemoryRepositories() {
     { provide: UserRepository, useValue: repos.users },
     { provide: IndexerCursorRepository, useValue: repos.cursors },
     { provide: AuthChallengeRepository, useValue: repos.challenges },
+    { provide: InviteRepository, useValue: repos.invites },
+    { provide: Transactor, useValue: repos.transactor },
     { provide: DatabaseHealth, useValue: repos.database },
   ];
   return { ...repos, providers };
