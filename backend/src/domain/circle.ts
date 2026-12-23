@@ -21,4 +21,8 @@ export interface Circle {
   completedAt: Date | null;
   createdLedger: number;
   createdAt: Date;
+  /** When cycle 1's contributions are due, if the initiator set a date. */
+  firstDue: Date | null;
+  /** Only invited wallets may join. Membership and amounts stay public on-chain. */
+  inviteOnly: boolean;
 }
