@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, VERSION_NEUTRAL } from '@nestjs/common';
 import {
   ApiOkResponse,
   ApiOperation,
@@ -6,8 +6,8 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { HealthCheck, HealthCheckService } from '@nestjs/terminus';
+import { NoRateLimit } from '../common/rate-limit/rate-limits.js';
 import { healthSchema } from '../docs/api-schemas.js';
-import { SkipThrottle } from '@nestjs/throttler';
 import { DatabaseHealthIndicator } from './database.health-indicator.js';
 
 /**
@@ -16,8 +16,9 @@ import { DatabaseHealthIndicator } from './database.health-indicator.js';
  * while it runs, so it isn't rate-limited.
  */
 @ApiTags('Health')
-@Controller('health')
-@SkipThrottle()
+// Unversioned (/health, not /v1/health): Render's health check path.
+@Controller({ path: 'health', version: VERSION_NEUTRAL })
+@NoRateLimit()
 export class HealthController {
   constructor(
     private readonly health: HealthCheckService,
