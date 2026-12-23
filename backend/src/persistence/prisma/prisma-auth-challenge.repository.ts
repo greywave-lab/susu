@@ -10,13 +10,13 @@ export class PrismaAuthChallengeRepository extends AuthChallengeRepository {
   }
 
   async create({ nonce, walletAddress, expiresAt }: AuthChallenge) {
-    await this.prisma.authChallenge.create({ data: { nonce, walletAddress, expiresAt } });
+    await this.prisma.db.authChallenge.create({ data: { nonce, walletAddress, expiresAt } });
   }
 
   async consume(nonce: string, walletAddress: string, now: Date) {
     // A single conditional UPDATE, so two concurrent requests with the same
     // signed challenge can't both succeed.
-    const { count } = await this.prisma.authChallenge.updateMany({
+    const { count } = await this.prisma.db.authChallenge.updateMany({
       where: { nonce, walletAddress, usedAt: null, expiresAt: { gt: now } },
       data: { usedAt: now },
     });
@@ -24,7 +24,7 @@ export class PrismaAuthChallengeRepository extends AuthChallengeRepository {
   }
 
   async deleteExpired(now: Date) {
-    const { count } = await this.prisma.authChallenge.deleteMany({
+    const { count } = await this.prisma.db.authChallenge.deleteMany({
       where: { expiresAt: { lt: now } },
     });
     return count;
