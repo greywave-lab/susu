@@ -2,22 +2,28 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/errors';
 import { createHttpClient } from '@/lib/api/http-client';
 
-function jsonResponse(body: unknown, status = 200) {
+function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}) {
   return new Response(body === undefined ? null : JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
   });
 }
 
+async function failure(promise: Promise<unknown>): Promise<ApiError> {
+  const error = await promise.catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(ApiError);
+  return error as ApiError;
+}
+
 describe('createHttpClient', () => {
-  it('joins the base URL and path and sends cookies', async () => {
+  it('prefixes the API version, joins the base URL and sends cookies', async () => {
     const fetch = vi.fn().mockResolvedValue(jsonResponse({ ok: true }));
     const http = createHttpClient({ baseUrl: 'https://api.example.com/', fetch });
 
     await expect(http.get('/groups')).resolves.toEqual({ ok: true });
 
     const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('https://api.example.com/groups');
+    expect(url).toBe('https://api.example.com/v1/groups');
     expect(init).toMatchObject({ method: 'GET', credentials: 'include' });
     expect(init.body).toBeUndefined();
   });
@@ -26,13 +32,13 @@ describe('createHttpClient', () => {
     const fetch = vi.fn().mockResolvedValue(jsonResponse({ id: 1 }, 201));
     const http = createHttpClient({ baseUrl: '/api', fetch });
 
-    await http.post('auth/verify', { signature: 'abc' });
+    await http.post('auth/verify', { transaction: 'abc' });
 
     const [url, init] = fetch.mock.calls[0];
-    expect(url).toBe('/api/auth/verify');
+    expect(url).toBe('/api/v1/auth/verify');
     expect(init.method).toBe('POST');
     expect(init.headers['Content-Type']).toBe('application/json');
-    expect(JSON.parse(init.body)).toEqual({ signature: 'abc' });
+    expect(JSON.parse(init.body)).toEqual({ transaction: 'abc' });
   });
 
   it('returns undefined for 204 No Content', async () => {
@@ -42,16 +48,74 @@ describe('createHttpClient', () => {
     await expect(http.post('auth/logout')).resolves.toBeUndefined();
   });
 
-  it('throws an ApiError with the server message and code', async () => {
+  it('reads the error body: status, error name and message', async () => {
     const fetch = vi
       .fn()
-      .mockResolvedValue(jsonResponse({ message: 'Not signed in', code: 'UNAUTHORIZED' }, 401));
+      .mockResolvedValue(
+        jsonResponse({ statusCode: 401, error: 'Unauthorized', message: 'Not signed in' }, 401),
+      );
     const http = createHttpClient({ baseUrl: '/api', fetch });
 
-    const error = await http.get('/me/groups').catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ status: 401, code: 'UNAUTHORIZED', message: 'Not signed in' });
-    expect((error as ApiError).isUnauthorized).toBe(true);
+    const error = await failure(http.get('/me'));
+    expect(error).toMatchObject({ status: 401, code: 'Unauthorized', message: 'Not signed in' });
+    expect(error.isUnauthorized).toBe(true);
+  });
+
+  it('keeps field-level validation errors for forms', async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      jsonResponse(
+        {
+          statusCode: 400,
+          error: 'Bad Request',
+          message: 'Validation failed',
+          errors: [
+            { path: 'address', message: 'must be a Stellar account address (G...)' },
+            { path: 'limit', message: 'must be at most 100' },
+          ],
+        },
+        400,
+      ),
+    );
+    const http = createHttpClient({ baseUrl: '/api', fetch });
+
+    const error = await failure(http.get('/members/nope'));
+    expect(error.isValidation).toBe(true);
+    expect(error.message).toBe('Validation failed');
+    expect(error.fieldErrors).toHaveLength(2);
+    expect(error.fieldError('limit')).toBe('must be at most 100');
+    expect(error.fieldError('offset')).toBeUndefined();
+  });
+
+  it('uses the first entry when message is a list', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(jsonResponse({ statusCode: 400, message: ['limit too big', 'x'] }, 400));
+    const http = createHttpClient({ baseUrl: '/api', fetch });
+
+    expect((await failure(http.get('/groups'))).message).toBe('limit too big');
+  });
+
+  it('turns 429 into a friendly message with the Retry-After delay', async () => {
+    const fetch = vi.fn().mockResolvedValue(
+      jsonResponse({ statusCode: 429, message: 'ThrottlerException' }, 429, {
+        'Retry-After': '12',
+      }),
+    );
+    const http = createHttpClient({ baseUrl: '/api', fetch });
+
+    const error = await failure(http.post('auth/challenge', { address: 'G' }));
+    expect(error.isRateLimited).toBe(true);
+    expect(error.retryAfterSeconds).toBe(12);
+    expect(error.message).toBe('Too many requests. Try again in 12s.');
+  });
+
+  it('handles 429 without Retry-After', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 429 }));
+    const http = createHttpClient({ baseUrl: '/api', fetch });
+
+    const error = await failure(http.get('/groups'));
+    expect(error.retryAfterSeconds).toBeUndefined();
+    expect(error.message).toBe('Too many requests. Please try again shortly.');
   });
 
   it('falls back to a generic message when the error body is not JSON', async () => {
