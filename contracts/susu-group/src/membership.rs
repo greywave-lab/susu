@@ -1,14 +1,18 @@
-//! Joining, leaving and starting a circle (while it is forming).
+//! Joining, leaving, inviting and starting a circle (while it is forming).
 
 use crate::{
     access,
     errors::GroupError,
-    events::{MemberJoined, MemberLeft},
+    events::{InviteRevoked, MemberInvited, MemberJoined, MemberLeft},
     rotation, storage, token,
     types::{GroupStatus, MemberState},
 };
-use soroban_sdk::{panic_with_error, Address, Env};
+use soroban_sdk::{panic_with_error, Address, Env, Vec};
 use susu_types::MIN_MEMBERS;
+
+/// Most addresses one `invite` call accepts, to keep it inside Soroban's
+/// resource limits.
+pub const MAX_INVITES_PER_CALL: u32 = 20;
 
 /// Adds `member` to the end of the rotation and locks their stake.
 /// Callers check the circle is forming and that `member` has signed.
@@ -48,10 +52,14 @@ pub fn enroll(env: &Env, member: &Address) {
     .publish(env);
 }
 
-/// `join`: a new member signs up. The circle starts when it is full.
+/// `join`: a new member signs up. On an invite-only circle they must have
+/// been invited. The circle starts when it is full.
 pub fn join(env: &Env, member: &Address) {
     member.require_auth();
     require_forming(env);
+    if storage::config(env).invite_only && !storage::is_invited(env, member) {
+        panic_with_error!(env, GroupError::NotInvited);
+    }
 
     enroll(env, member);
 
@@ -92,15 +100,63 @@ pub fn leave(env: &Env, member: &Address) {
     .publish(env);
 }
 
-/// `start`: the initiator starts the circle early with the members it has.
+/// `start`: starts the circle with the members it has. Before the first due
+/// date (or when there is none) only the initiator may; from the first due
+/// date anyone may, without signing, so a circle can't stay stuck forming.
 pub fn start(env: &Env) {
-    access::require_initiator(env);
     require_forming(env);
+    let due_passed = storage::config(env)
+        .first_due
+        .is_some_and(|due| env.ledger().timestamp() >= due);
+    if !due_passed {
+        access::require_initiator(env);
+    }
 
     if storage::state(env).member_count < MIN_MEMBERS {
         panic_with_error!(env, GroupError::NotEnoughMembers);
     }
     rotation::begin(env);
+}
+
+/// `invite`: the initiator invites addresses to an invite-only circle.
+/// Addresses already invited are skipped, so it is safe to repeat.
+pub fn invite(env: &Env, members: &Vec<Address>) {
+    access::require_initiator(env);
+    require_forming(env);
+    require_invite_only(env);
+    if members.len() > MAX_INVITES_PER_CALL {
+        panic_with_error!(env, GroupError::TooManyInvites);
+    }
+
+    for member in members.iter() {
+        if storage::is_invited(env, &member) {
+            continue;
+        }
+        storage::set_invited(env, &member);
+        MemberInvited { member }.publish(env);
+    }
+}
+
+/// `revoke_invite`: the initiator withdraws an invite. Someone who already
+/// joined stays a member.
+pub fn revoke_invite(env: &Env, member: &Address) {
+    access::require_initiator(env);
+    require_forming(env);
+    require_invite_only(env);
+
+    if storage::is_invited(env, member) {
+        storage::remove_invited(env, member);
+        InviteRevoked {
+            member: member.clone(),
+        }
+        .publish(env);
+    }
+}
+
+fn require_invite_only(env: &Env) {
+    if !storage::config(env).invite_only {
+        panic_with_error!(env, GroupError::NotInviteOnly);
+    }
 }
 
 fn require_forming(env: &Env) {
