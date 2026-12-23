@@ -28,4 +28,10 @@ pub enum GroupError {
     CycleNotReady = 8,
     /// No cycle with that number exists yet.
     CycleNotFound = 9,
+    /// The circle is invite-only and the address hasn't been invited.
+    NotInvited = 10,
+    /// Invites are only for invite-only circles.
+    NotInviteOnly = 11,
+    /// More addresses than `membership::MAX_INVITES_PER_CALL` in one `invite` call.
+    TooManyInvites = 12,
 }
