@@ -135,6 +135,10 @@ export class InMemoryContributionRepository extends ContributionRepository {
     );
   }
 
+  listByWallet(walletAddress: string) {
+    return Promise.resolve(this.rows.filter((c) => c.walletAddress === walletAddress));
+  }
+
   record(contribution: Contribution) {
     const exists = this.rows.some(
       (c) =>
@@ -151,9 +155,14 @@ export class InMemoryChainEventRepository extends ChainEventRepository {
   readonly rows: ChainEvent[] = [];
 
   listByCircle(circleAddress: string, limit: number) {
+    return this.listByCircles([circleAddress], limit);
+  }
+
+  listByCircles(circleAddresses: string[], limit: number, beforeLedger?: number) {
     return Promise.resolve(
       this.rows
-        .filter((e) => e.circleAddress === circleAddress)
+        .filter((e) => e.circleAddress !== null && circleAddresses.includes(e.circleAddress))
+        .filter((e) => beforeLedger === undefined || e.ledger < beforeLedger)
         .sort((a, b) => b.ledger - a.ledger || b.eventIndex - a.eventIndex)
         .slice(0, limit),
     );
