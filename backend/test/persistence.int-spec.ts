@@ -103,6 +103,8 @@ describe('Prisma repositories (integration)', () => {
     await contributions.record(contribution);
     await contributions.record(contribution);
     expect(await contributions.listByCycle(circle.address, 1)).toEqual([contribution]);
+    expect(await contributions.listByWallet(contribution.walletAddress)).toEqual([contribution]);
+    expect(await contributions.listByWallet(accountAddress())).toEqual([]);
   });
 
   it('chain events: recording the same event twice is a no-op', async () => {
@@ -118,6 +120,24 @@ describe('Prisma repositories (integration)', () => {
     expect(await repo.record(event)).toBe(true);
     expect(await repo.record(event)).toBe(false);
     expect(await repo.listByCircle(circle.address, 10)).toEqual([event]);
+  });
+
+  it('chain events: lists several circles newest first, paging back by ledger', async () => {
+    const [a, b] = [await seedCircle(), await seedCircle()];
+    const repo = new PrismaChainEventRepository(prisma);
+    const old = aChainEvent({ contractAddress: a.address, circleAddress: a.address, ledger: 10 });
+    const mid = aChainEvent({ contractAddress: b.address, circleAddress: b.address, ledger: 20 });
+    const recent = aChainEvent({
+      contractAddress: a.address,
+      circleAddress: a.address,
+      ledger: 30,
+    });
+    for (const event of [old, mid, recent]) await repo.record(event);
+
+    expect(await repo.listByCircles([a.address, b.address], 10)).toEqual([recent, mid, old]);
+    expect(await repo.listByCircles([a.address, b.address], 1)).toEqual([recent]);
+    expect(await repo.listByCircles([a.address, b.address], 10, 30)).toEqual([mid, old]);
+    expect(await repo.listByCircles([], 10)).toEqual([]);
   });
 
   it('users: upsert leaves omitted fields unchanged', async () => {
