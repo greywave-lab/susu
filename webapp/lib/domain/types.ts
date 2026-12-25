@@ -95,6 +95,8 @@ export interface UserProfile {
   walletAddress: string;
   displayName: string | null;
   avatarPath: string | null;
+  /** Public URL of the avatar image, or null when there is none. */
+  avatarUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -104,12 +106,31 @@ export interface CircleMembership extends Circle {
   membership: Member;
 }
 
+/** A wallet's track record, counted by the backend from the mirrored contract state. */
+export interface Reputation {
+  /** Circles the wallet is a member of. */
+  circlesJoined: number;
+  /** Of those, circles that ran to completion. */
+  circlesCompleted: number;
+  /** Settled cycles the wallet paid into. */
+  cyclesCompleted: number;
+  /** Contributions the wallet has made, across every circle. */
+  contributionsMade: number;
+  /** Cycles the wallet failed to pay for (each covered from its stake). */
+  missedPayments: number;
+  /** Circles in which the wallet has received its pot. */
+  payoutsReceived: number;
+}
+
 /** `GET /members/:address` and `GET /me`. */
 export interface WalletOverview {
   walletAddress: string;
   profile: UserProfile | null;
   circles: CircleMembership[];
   createdCircles: Circle[];
+  /** Every circle (group contract) the wallet is a member of or created, newest first. */
+  groupContractIds: string[];
+  reputation: Reputation;
 }
 
 /** `GET /groups/:address/invites`: a wallet the initiator invited to an invite-only circle. */

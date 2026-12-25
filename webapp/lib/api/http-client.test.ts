@@ -41,6 +41,23 @@ describe('createHttpClient', () => {
     expect(JSON.parse(init.body)).toEqual({ transaction: 'abc' });
   });
 
+  it('sends PATCH with a JSON body and DELETE without one', async () => {
+    const fetch = vi.fn().mockImplementation(async () => jsonResponse({ ok: true }));
+    const http = createHttpClient({ baseUrl: '/api', fetch });
+
+    await http.patch('me/profile', { displayName: 'Ada' });
+    await http.delete('me/avatar');
+
+    const [patchUrl, patchInit] = fetch.mock.calls[0];
+    expect(patchUrl).toBe('/api/v1/me/profile');
+    expect(patchInit).toMatchObject({ method: 'PATCH', credentials: 'include' });
+    expect(JSON.parse(patchInit.body)).toEqual({ displayName: 'Ada' });
+    const [deleteUrl, deleteInit] = fetch.mock.calls[1];
+    expect(deleteUrl).toBe('/api/v1/me/avatar');
+    expect(deleteInit.method).toBe('DELETE');
+    expect(deleteInit.body).toBeUndefined();
+  });
+
   it('returns undefined for 204 No Content', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     const http = createHttpClient({ baseUrl: '/api', fetch });

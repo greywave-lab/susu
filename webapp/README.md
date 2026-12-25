@@ -9,11 +9,16 @@ for the project overview.
 - Circles come from the backend mirror (`GET /v1/groups...`), which the
   indexer keeps in step with the chain. There is no sample data for circles.
   Profiles and activity read the backend too; `NEXT_PUBLIC_DATA_SOURCE=mock`
-  switches only those to sample data (`lib/sample-data.ts`), which the e2e
-  tests use.
+  switches only those to sample data (`sampleWalletServices` in
+  `lib/sample-data.ts`), which the e2e tests use. Profile edits (display name,
+  avatar) always go to the backend, since they need a real session.
 - Screens update live: they subscribe to the backend's event stream
   (`GET /v1/events/stream`, server-sent events) and reload in the background
   when a circle changes. If the stream is down they poll every 15 s.
+- The profile page shows the wallet's real reputation (cycles completed,
+  missed payments, contributions, payouts, circles joined and completed), its
+  group contract IDs, and lets the signed-in wallet edit its display name and
+  avatar. See [Profile and activity](#profile-and-activity).
 - Wallet connection (Freighter and LOBSTR, via `@creit.tech/stellar-wallets-kit`)
   is wired up. Freighter is the kit's `VarialModule` (Freighter was renamed
   Varial; the kit's `modules/freighter` is an alias for it). On a desktop
@@ -29,7 +34,9 @@ for the project overview.
   backend hold it: the pot, cycle, deadline, paid count, rotation and each
   member's stake and missed payments. Circles have no names (a circle is
   "50 XLM · Weekly" plus its short contract address), and there are no USD
-  values or reputation tiers, because the contracts keep neither.
+  values or reputation tiers, because the contracts keep neither. The
+  reputation figures are plain counts the backend takes from its mirror of
+  the contracts.
 - Contract writes are real: create a circle through the factory, then join,
   leave, start, contribute, settle (advance), invite and revoke, through
   the typed clients generated from the contracts (`lib/contracts/generated`),
@@ -101,35 +108,36 @@ can be swapped or faked in tests.
 app/ (routes)
   └─ components/susu/   screens and UI pieces
        └─ hooks/        useCircles, useCircle, useInvites, useWalletOverview,
-                        useCircleActivity, useActivityFor, useViewerAddress
+                        useCircleActivity, useWalletActivity, useMyProfile, useViewerAddress
                         useLiveVersion (live updates)
             └─ components/providers/services-provider.tsx   injects the services
-                 └─ services/   CirclesService, MembersService, ActivityService, SusuContractService
-                      ├─ Api*        read from the backend through lib/api
+                 └─ services/   CirclesService, MembersService, ActivityService, ProfileService, SusuContractService
+                      ├─ Api*        read from (and write profiles to) the backend through lib/api
                       ├─ Soroban*    contract calls through lib/contracts, signed by the wallet
-                      └─ Mock*       sample profiles and activity (NEXT_PUBLIC_DATA_SOURCE=mock)
+                      └─ sampleWalletServices   sample profiles and activity (NEXT_PUBLIC_DATA_SOURCE=mock)
                            └─ lib/   api client, live events, contract clients, domain types, formatting
 ```
 
-| Path                    | Contents                                                                                                                                                                                                                            |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/`                  | App Router routes. Each page renders one screen. `app/providers.tsx` mounts the client-side providers                                                                                                                               |
-| `components/layout/`    | App shell, top nav, bottom nav, and the nav item config                                                                                                                                                                             |
-| `components/susu/`      | Screens and Susu UI pieces (cards, activity feed, loading and error states)                                                                                                                                                         |
-| `components/providers/` | `ServicesProvider` and `useServices()`, `WalletProvider` and `useWallet()`, `SessionProvider` and `useSession()`                                                                                                                    |
-| `components/ui/`        | shadcn/ui primitives                                                                                                                                                                                                                |
-| `hooks/`                | Data hooks over the services. Each returns `{ status, data, error }`                                                                                                                                                                |
-| `services/`             | Service interfaces and their implementations. `services/index.ts` builds them; `services/wallet/wallet-signer.ts` signs through the wallet kit                                                                                      |
-| `lib/contracts/`        | `generated/`: typed clients from `stellar contract bindings typescript`. `clients.ts`: the slice the app calls. `config.ts`: network, RPC, factory. `errors.ts`: error codes → messages                                             |
-| `lib/api/`              | The HTTP client. It sends `credentials: 'include'` so the backend's httpOnly session cookie travels with every request. The webapp never stores tokens, including in localStorage. `live-events.ts`: the SSE client                 |
-| `lib/domain/`           | Types the UI works with. They mirror the backend's API responses                                                                                                                                                                    |
-| `lib/circles/`          | `rules.ts`: who may join, leave, start, contribute, settle and invite, mirroring the contracts. `view.ts`: titles, pot, status. `create-form.ts`: the `GroupConfig` checks                                                          |
-| `lib/validation/`       | `rules.ts`: every input rule (addresses, amount, cycle, members, first due date, invites, pagination), mirroring the contracts and the backend                                                                                      |
-| `lib/stellar/`          | Address validation and shortening, the asset list per network, explorer links                                                                                                                                                       |
-| `lib/activity.ts`       | Turns contract events into feed entries                                                                                                                                                                                             |
-| `lib/`                  | Formatting helpers and sample data                                                                                                                                                                                                  |
-| `test/`                 | Test helpers: `renderWithServices`, `test/fixtures/circles.ts` (in-memory circles, a fake contract service that records calls, a silent live stream), and `test/fixtures/session.ts` (a fake backend and wallet signer for sign-in) |
-| `e2e/`                  | Playwright specs. `e2e/support/mock-api.ts` serves the backend API from sample data                                                                                                                                                 |
+| Path                    | Contents                                                                                                                                                                                                                                                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`                  | App Router routes. Each page renders one screen. `app/providers.tsx` mounts the client-side providers                                                                                                                                                                                                                        |
+| `components/layout/`    | App shell, top nav, bottom nav, and the nav item config                                                                                                                                                                                                                                                                      |
+| `components/susu/`      | Screens and Susu UI pieces (cards, activity feed, loading and error states)                                                                                                                                                                                                                                                  |
+| `components/providers/` | `ServicesProvider` and `useServices()`, `WalletProvider` and `useWallet()`, `SessionProvider` and `useSession()`                                                                                                                                                                                                             |
+| `components/ui/`        | shadcn/ui primitives                                                                                                                                                                                                                                                                                                         |
+| `hooks/`                | Data hooks over the services. Each returns `{ status, data, error }`                                                                                                                                                                                                                                                         |
+| `services/`             | Service interfaces and their implementations. `services/index.ts` builds them; `services/wallet/wallet-signer.ts` signs through the wallet kit                                                                                                                                                                               |
+| `lib/contracts/`        | `generated/`: typed clients from `stellar contract bindings typescript`. `clients.ts`: the slice the app calls. `config.ts`: network, RPC, factory. `errors.ts`: error codes → messages                                                                                                                                      |
+| `lib/api/`              | The HTTP client. It sends `credentials: 'include'` so the backend's httpOnly session cookie travels with every request. The webapp never stores tokens, including in localStorage. `live-events.ts`: the SSE client                                                                                                          |
+| `lib/domain/`           | Types the UI works with. They mirror the backend's API responses                                                                                                                                                                                                                                                             |
+| `lib/circles/`          | `rules.ts`: who may join, leave, start, contribute, settle and invite, mirroring the contracts. `view.ts`: titles, pot, status. `create-form.ts`: the `GroupConfig` checks                                                                                                                                                   |
+| `lib/validation/`       | `rules.ts`: every input rule (addresses, amount, cycle, members, first due date, invites, pagination), mirroring the contracts and the backend                                                                                                                                                                               |
+| `lib/stellar/`          | Address validation and shortening, the asset list per network, explorer links                                                                                                                                                                                                                                                |
+| `lib/profile/`          | `rules.ts`: display name and avatar rules, mirroring the backend                                                                                                                                                                                                                                                             |
+| `lib/activity.ts`       | Turns contract events into feed entries                                                                                                                                                                                                                                                                                      |
+| `lib/`                  | Formatting helpers and sample data                                                                                                                                                                                                                                                                                           |
+| `test/`                 | Test helpers: `renderWithServices`, `test/fixtures/circles.ts` (in-memory circles, a fake contract service that records calls, a silent live stream), and `test/fixtures/session.ts` (a fake backend and wallet signer for sign-in), and `test/fixtures/profile.ts` (wallet overview, events, fake services and HTTP client) |
+| `e2e/`                  | Playwright specs. `e2e/support/mock-api.ts` serves the backend API from sample data                                                                                                                                                                                                                                          |
 
 ### Backend routes used
 
@@ -138,18 +146,24 @@ The API is versioned: the HTTP client prefixes every path with
 `/api/v1/groups` and `next.config.mjs` rewrites `/api/*` to the backend.
 Services name paths without the version.
 
-| Service           | Route                              | Returns                                                 |
-| ----------------- | ---------------------------------- | ------------------------------------------------------- |
-| `CirclesService`  | `GET /v1/groups`                   | Circles anyone can browse (invite-only ones are hidden) |
-| `CirclesService`  | `GET /v1/groups/:address`          | One circle with members and cycles                      |
-| `CirclesService`  | `GET /v1/groups/:address/invites`  | An invite-only circle's open invites                    |
-| `MembersService`  | `GET /v1/members/:address`         | A wallet's circles, created circles and profile         |
-| `ActivityService` | `GET /v1/groups/:address/activity` | A circle's contract events; merged across circles here  |
-| live updates      | `GET /v1/events/stream?circle=…`   | Server-sent `chain_event` / `circle_updated` messages   |
-| `AuthService`     | `POST /v1/auth/challenge`          | A challenge transaction for the wallet to sign          |
-| `AuthService`     | `POST /v1/auth/verify`             | Sets the `susu_session` cookie                          |
-| `AuthService`     | `GET /v1/auth/me`                  | Who the cookie belongs to (401 means signed out)        |
-| `AuthService`     | `POST /v1/auth/logout`             | Clears the cookie                                       |
+| Service           | Route                                              | Returns                                                                         |
+| ----------------- | -------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `CirclesService`  | `GET /v1/groups`                                   | Circles anyone can browse (invite-only ones are hidden)                         |
+| `CirclesService`  | `GET /v1/groups/:address`                          | One circle with members and cycles                                              |
+| `CirclesService`  | `GET /v1/groups/:address/invites`                  | An invite-only circle's open invites                                            |
+| `MembersService`  | `GET /v1/members/:address`                         | A wallet's circles, created circles, group contract IDs, reputation and profile |
+| `ActivityService` | `GET /v1/groups/:address/activity`                 | A circle's contract events                                                      |
+| `ActivityService` | `GET /v1/members/:address/activity?limit=&before=` | Events across every circle the wallet is in or created, paged by ledger         |
+| `ProfileService`  | `GET /v1/me`                                       | The signed-in wallet's overview (401 when not signed in)                        |
+| `ProfileService`  | `PATCH /v1/me/profile`                             | Set or clear the display name                                                   |
+| `ProfileService`  | `POST /v1/me/avatar/upload-url`                    | A signed Supabase Storage upload URL for the avatar                             |
+| `ProfileService`  | `POST /v1/me/avatar`                               | Save the uploaded avatar's path                                                 |
+| `ProfileService`  | `DELETE /v1/me/avatar`                             | Remove the avatar                                                               |
+| live updates      | `GET /v1/events/stream?circle=…`                   | Server-sent `chain_event` / `circle_updated` messages                           |
+| `AuthService`     | `POST /v1/auth/challenge`                          | A challenge transaction for the wallet to sign                                  |
+| `AuthService`     | `POST /v1/auth/verify`                             | Sets the `susu_session` cookie                                                  |
+| `AuthService`     | `GET /v1/auth/me`                                  | Who the cookie belongs to (401 means signed out)                                |
+| `AuthService`     | `POST /v1/auth/logout`                             | Clears the cookie                                                               |
 
 ### Sign-in and session
 
@@ -280,6 +294,8 @@ the backend's request checks, so a form only submits what both accept.
 | Invites                   | 1 to 20 unique `G…` addresses per call, not already invited or members |
 | Pagination (`/v1/groups`) | `limit` 1–100 (default 20), `offset` 0 or more                         |
 | Activity (`?limit=`)      | 1–100 (default 50)                                                     |
+| Display name              | Trimmed, at most 40 characters, no control characters; empty clears it |
+| Avatar                    | PNG, JPEG or WebP, 1 byte to 2 MB                                      |
 
 Forms check as you type: errors show under the field (`aria-invalid`,
 `aria-describedby`, `role="alert"`) and the submit button stays disabled
@@ -290,6 +306,32 @@ until the form is valid. This covers the create form, the invite box and the
 
 Strkeys are checked by `lib/stellar/address.ts` (base32, version byte and
 CRC16), so the webapp needs neither zod nor the Stellar SDK for this.
+
+## Profile and activity
+
+- **Reputation.** `/profile` shows the `reputation` the backend returns with
+  `GET /v1/members/:address`: cycles completed, missed payments,
+  contributions made, payouts received, circles joined and circles completed,
+  plus circles created and the stake still locked. They're counts of
+  on-chain facts, not scores.
+- **Group contracts.** Every circle the wallet is in or created
+  (`groupContractIds`), each with a link to its page and to the contract on
+  stellar.expert.
+- **Editing.** The display name and avatar are off-chain and need a session.
+  The page calls `GET /v1/me`; a 401 shows "Sign in to edit your profile.",
+  and a session for a different wallet says which one is signed in.
+- **Avatar upload.** The file is checked in the browser (type and size, as
+  the backend does), then `POST /v1/me/avatar/upload-url` returns a signed
+  Supabase Storage URL for a path under the wallet's own folder. The browser
+  `PUT`s the image there directly, so image bytes never pass through the
+  API, and `POST /v1/me/avatar` records the path. If storage rejects the
+  upload, the path isn't saved.
+- **Activity.** `/activity` is the wallet's timeline across all its circles
+  (`GET /v1/members/:address/activity`), newest first, 50 events at a time
+  with "Load older activity" (`before=` the oldest ledger shown). The filter
+  narrows it to one circle (`GET /v1/groups/:address/activity`). Every entry
+  has "Verify on-chain", which shows the transaction and ledger and links to
+  the transaction on stellar.expert for `NEXT_PUBLIC_STELLAR_NETWORK`.
 
 ## Circle status
 
@@ -343,15 +385,15 @@ pnpm e2e --project=tablet               # one width
 
 ## Routes
 
-| Route               | Screen                                                       |
-| ------------------- | ------------------------------------------------------------ |
-| `/`                 | Landing                                                      |
-| `/groups`           | My circles dashboard                                         |
-| `/groups/new`       | Create a circle (needs sign-in)                              |
-| `/groups/[id]`      | Circle detail: rotation, actions, members, invites, activity |
-| `/groups/[id]/join` | Join a circle (the invite link)                              |
-| `/activity`         | Activity across your circles                                 |
-| `/profile`          | Wallet, circles and on-chain record (needs sign-in)          |
+| Route               | Screen                                                                     |
+| ------------------- | -------------------------------------------------------------------------- |
+| `/`                 | Landing                                                                    |
+| `/groups`           | My circles dashboard                                                       |
+| `/groups/new`       | Create a circle (needs sign-in)                                            |
+| `/groups/[id]`      | Circle detail: rotation, actions, members, invites, activity               |
+| `/groups/[id]/join` | Join a circle (the invite link)                                            |
+| `/activity`         | Timeline across your circles, filterable by circle                         |
+| `/profile`          | Reputation, group contracts, circles; edit name and avatar (needs sign-in) |
 
 ## Testing
 

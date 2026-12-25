@@ -1,0 +1,114 @@
+/* Profile page parts added with real profiles: avatar image, editor, contract list. */
+
+.avatarImage {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.editor {
+  margin-top: 18px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.editorHead h2 {
+  margin: 2px 0 0;
+  color: var(--heading);
+  font-size: 15px;
+}
+
+.editorRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.editorRow > label {
+  flex: 1 1 220px;
+}
+
+.avatarRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.notice {
+  margin: 0;
+  color: #535d6b;
+  font-size: 11px;
+}
+
+.success {
+  margin: 0;
+  color: var(--heading);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.contracts {
+  padding: 0 15px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.contract {
+  min-height: 48px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+}
+
+.contract:last-child {
+  border: 0;
+}
+
+.contract code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contract a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--heading);
+  font-weight: 600;
+}
+
+.filters {
+  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.circleLink {
+  color: var(--heading);
+  font-weight: 600;
+}

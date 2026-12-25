@@ -7,6 +7,12 @@ export interface HttpClient {
   post<T>(path: string, body?: unknown): Promise<T>;
 }
 
+/** HttpClient plus the verbs the profile writes need (PATCH, DELETE). */
+export interface HttpWriteClient extends HttpClient {
+  patch<T>(path: string, body?: unknown): Promise<T>;
+  delete<T>(path: string): Promise<T>;
+}
+
 export interface HttpClientOptions {
   baseUrl: string;
   /** Injected for tests. Defaults to the global fetch. */
@@ -23,7 +29,10 @@ export interface HttpClientOptions {
  * `{ statusCode, error, message, errors?: [{ path, message }] }`, and become
  * an ApiError with the field errors and, for 429, the `Retry-After` delay.
  */
-export function createHttpClient({ baseUrl, fetch: fetchImpl }: HttpClientOptions): HttpClient {
+export function createHttpClient({
+  baseUrl,
+  fetch: fetchImpl,
+}: HttpClientOptions): HttpWriteClient {
   const doFetch = fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const root = `${baseUrl.replace(/\/+$/, '')}/${API_VERSION}`;
 
@@ -52,10 +61,13 @@ export function createHttpClient({ baseUrl, fetch: fetchImpl }: HttpClientOption
   return {
     get: (path) => request('GET', path),
     post: (path, body) => request('POST', path, body),
+    patch: (path, body) => request('PATCH', path, body),
+    delete: (path) => request('DELETE', path),
   };
 }
 
-function toApiError(response: Response, payload: unknown): ApiError {
+/** Turns an error response into an ApiError. Shared with requests that bypass the client. */
+export function toApiError(response: Response, payload: unknown): ApiError {
   const body = isRecord(payload) ? payload : {};
   const code = typeof body.error === 'string' ? body.error : undefined;
   const fieldErrors = parseFieldErrors(body.errors);
@@ -105,7 +117,7 @@ function parseRetryAfter(header: string | null): number | undefined {
   return Math.max(0, Math.ceil((date - Date.now()) / 1000));
 }
 
-async function readJson(response: Response): Promise<unknown> {
+export async function readJson(response: Response): Promise<unknown> {
   const text = await response.text();
   if (!text) return undefined;
   try {

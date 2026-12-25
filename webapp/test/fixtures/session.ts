@@ -21,6 +21,7 @@ export function signedIn(walletAddress = WALLET): SignedIn {
       walletAddress,
       displayName: null,
       avatarPath: null,
+      avatarUrl: null,
       createdAt: '2026-12-25T12:00:00.000Z',
       updatedAt: '2026-12-25T12:00:00.000Z',
     },

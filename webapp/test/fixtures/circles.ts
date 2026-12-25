@@ -1,7 +1,6 @@
 import type { SubscribeToLiveEvents } from '@/lib/api/live-events';
-import { buildSampleData, type SampleData } from '@/lib/sample-data';
+import { buildSampleData, sampleWalletServices, type SampleData } from '@/lib/sample-data';
 import type { Services } from '@/services';
-import { MockActivityService } from '@/services/activity/mock-activity-service';
 import type { CirclesService } from '@/services/circles/circles-service';
 import type {
   CreateCircleInput,
@@ -10,7 +9,8 @@ import type {
   TransactionResult,
   TxOptions,
 } from '@/services/contracts/susu-contract-service';
-import { MockMembersService } from '@/services/members/mock-members-service';
+import { ApiProfileService } from '@/services/profile/api-profile-service';
+import { fakeHttp } from '@/test/fixtures/profile';
 
 /**
  * Test doubles for the circle screens: the backend mirror served from the
@@ -122,8 +122,8 @@ export function fakeServices(overrides: Partial<Services> = {}): Services {
   return {
     dataSource: 'mock',
     circles: new InMemoryCirclesService(data),
-    members: new MockMembersService(data),
-    activity: new MockActivityService(data),
+    ...sampleWalletServices(data),
+    profile: new ApiProfileService(fakeHttp()),
     contracts: new FakeSusuContractService(data),
     live: silentLive,
     ...overrides,

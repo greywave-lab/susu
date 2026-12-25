@@ -1,22 +1,26 @@
-import { newestFirst } from '@/lib/activity';
 import type { HttpClient } from '@/lib/api/http-client';
 import type { ChainEvent } from '@/lib/domain/types';
-import type { ActivityService } from '@/services/activity/activity-service';
+import { ACTIVITY_LIMIT } from '@/lib/validation/rules';
+import type { ActivityService, WalletActivityOptions } from '@/services/activity/activity-service';
 
-/** Reads `GET /groups/:address/activity`, per circle. */
+/** Reads `GET /groups/:address/activity` and `GET /members/:address/activity`. */
 export class ApiActivityService implements ActivityService {
   constructor(private readonly http: HttpClient) {}
 
-  listCircleActivity(circleAddress: string, limit = 50) {
+  listCircleActivity(circleAddress: string, limit: number = ACTIVITY_LIMIT.default) {
     return this.http.get<ChainEvent[]>(
       `/groups/${encodeURIComponent(circleAddress)}/activity?limit=${limit}`,
     );
   }
 
-  async listActivityFor(circleAddresses: string[], limit = 50) {
-    const feeds = await Promise.all(
-      [...new Set(circleAddresses)].map((address) => this.listCircleActivity(address, limit)),
+  listWalletActivity(
+    walletAddress: string,
+    { limit = ACTIVITY_LIMIT.default, before }: WalletActivityOptions = {},
+  ) {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (before !== undefined) query.set('before', String(before));
+    return this.http.get<ChainEvent[]>(
+      `/members/${encodeURIComponent(walletAddress)}/activity?${query}`,
     );
-    return newestFirst(feeds.flat()).slice(0, limit);
   }
 }
