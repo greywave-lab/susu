@@ -11,14 +11,16 @@ import {
 } from '@/components/susu/screens';
 import { walletStats } from '@/components/susu/screens/profile';
 import { buildSampleData, overviewFor, SAMPLE_CIRCLES, SAMPLE_WALLETS } from '@/lib/sample-data';
-import { createServices } from '@/services';
-import { MockSusuContractService } from '@/services/contracts/mock-susu-contract-service';
+import { ContractCallError } from '@/lib/contracts/errors';
+import { fakeServices, type FakeSusuContractService } from '@/test/fixtures/circles';
 import { renderWithServices } from '@/test/render';
 
 /** A valid contract address with no circle behind it (the testnet XLM asset contract). */
 const UNKNOWN_CIRCLE = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
 
-const mockServices = () => createServices({ dataSource: 'mock' });
+const mockServices = () => fakeServices();
+const fakeContracts = (services: { contracts: unknown }) =>
+  services.contracts as FakeSusuContractService;
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/groups',
@@ -85,11 +87,8 @@ describe('GroupDetailScreen', () => {
   });
 
   it('lets the creator of an invite-only circle invite valid addresses only', async () => {
-    const contracts = new MockSusuContractService();
     const user = userEvent.setup();
-    renderWithServices(<GroupDetailScreen id={SAMPLE_CIRCLES.inviteOnly} />, {
-      services: { contracts },
-    });
+    const { services } = renderWithServices(<GroupDetailScreen id={SAMPLE_CIRCLES.inviteOnly} />);
 
     const box = await screen.findByRole('textbox', { name: 'Wallet addresses to invite' });
     await user.type(box, 'not-an-address');
@@ -101,8 +100,8 @@ describe('GroupDetailScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Invite' }));
     await user.click(await screen.findByRole('button', { name: /Send invites/ }));
 
-    expect(await screen.findByText('Transaction submitted')).toBeInTheDocument();
-    expect(contracts.calls[0]).toEqual({
+    expect(await screen.findByText('Transaction confirmed')).toBeInTheDocument();
+    expect(fakeContracts(services).calls[0]).toEqual({
       method: 'inviteMembers',
       args: [SAMPLE_CIRCLES.inviteOnly, [SAMPLE_WALLETS.kwame]],
     });
@@ -151,19 +150,88 @@ describe('GroupDetailScreen', () => {
   });
 });
 
+describe('transaction states', () => {
+  it('shows the hash, an explorer link and when Susu has caught up', async () => {
+    const user = userEvent.setup();
+    const { services } = renderWithServices(<JoinGroupScreen id={SAMPLE_CIRCLES.open} />);
+
+    await user.click(await screen.findByRole('button', { name: /Confirm & join/ }));
+    await user.click(await screen.findByRole('button', { name: /Join circle/ }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Transaction confirmed' });
+    const hash = `${1}`.padStart(64, 'f');
+    expect(within(dialog).getByRole('link', { name: /Verify on-chain/ })).toHaveAttribute(
+      'href',
+      `https://stellar.expert/explorer/testnet/tx/${hash}`,
+    );
+    expect(await within(dialog).findByText('Susu is up to date.')).toBeInTheDocument();
+    expect(fakeContracts(services).calls).toHaveLength(1);
+  });
+
+  it('shows each pending phase while the wallet signs', async () => {
+    const user = userEvent.setup();
+    let release: () => void = () => {};
+    const contracts = Object.assign(mockServices().contracts, {
+      joinCircle: vi.fn(
+        (_circle: string, options?: { onPhase?: (phase: 'signing') => void }) =>
+          new Promise<{ hash: string; ledger: number }>((resolve) => {
+            options?.onPhase?.('signing');
+            release = () => resolve({ hash: 'ab'.repeat(32), ledger: 9 });
+          }),
+      ),
+    });
+    renderWithServices(<JoinGroupScreen id={SAMPLE_CIRCLES.open} />, { services: { contracts } });
+
+    await user.click(await screen.findByRole('button', { name: /Confirm & join/ }));
+    await user.click(await screen.findByRole('button', { name: /Join circle/ }));
+
+    const progress = await screen.findByRole('status', { name: 'Transaction progress' });
+    expect(within(progress).getByText('Preparing the transaction…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Waiting for your wallet to sign/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeDisabled();
+
+    release();
+    expect(await screen.findByText('Transaction confirmed')).toBeInTheDocument();
+  });
+
+  it('shows why a transaction failed and lets you try again', async () => {
+    const user = userEvent.setup();
+    const { services } = renderWithServices(<JoinGroupScreen id={SAMPLE_CIRCLES.open} />);
+    fakeContracts(services).failWith = new ContractCallError(
+      'This circle is invite-only and your wallet hasn’t been invited.',
+      'contract',
+      { code: 10 },
+    );
+
+    await user.click(await screen.findByRole('button', { name: /Confirm & join/ }));
+    await user.click(await screen.findByRole('button', { name: /Join circle/ }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'your wallet hasn’t been invited',
+    );
+    fakeContracts(services).failWith = null;
+    await user.click(within(dialog).getByRole('button', { name: /Try again/ }));
+    expect(await screen.findByText('Transaction confirmed')).toBeInTheDocument();
+    expect(fakeContracts(services).calls).toHaveLength(2);
+  });
+});
+
 describe('JoinGroupScreen', () => {
   it('explains the stake and payout position, then joins', async () => {
-    const contracts = new MockSusuContractService();
     const user = userEvent.setup();
-    renderWithServices(<JoinGroupScreen id={SAMPLE_CIRCLES.open} />, { services: { contracts } });
+    const { services } = renderWithServices(<JoinGroupScreen id={SAMPLE_CIRCLES.open} />);
 
     expect(await screen.findByText('Joining locks a stake of 25 XLM')).toBeInTheDocument();
     expect(screen.getByText('#4')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Confirm & join/ }));
     await user.click(await screen.findByRole('button', { name: /Join circle/ }));
 
-    expect(await screen.findByText('Transaction submitted')).toBeInTheDocument();
-    expect(contracts.calls[0]).toEqual({ method: 'joinCircle', args: [SAMPLE_CIRCLES.open] });
+    expect(await screen.findByText('Transaction confirmed')).toBeInTheDocument();
+    expect(fakeContracts(services).calls[0]).toEqual({
+      method: 'joinCircle',
+      args: [SAMPLE_CIRCLES.open],
+    });
   });
 
   it('rejects an invalid address in the URL without calling the API', () => {
@@ -217,9 +285,8 @@ describe('CreateGroupScreen', () => {
   });
 
   it('creates an invite-only circle with the GroupConfig values', async () => {
-    const contracts = new MockSusuContractService();
     const user = userEvent.setup();
-    renderWithServices(<CreateGroupScreen />, { services: { contracts } });
+    const { services } = renderWithServices(<CreateGroupScreen />);
 
     const amount = screen.getByRole('textbox', { name: 'Contribution amount' });
     await user.clear(amount);
@@ -230,8 +297,12 @@ describe('CreateGroupScreen', () => {
       within(await screen.findByRole('dialog')).getByRole('button', { name: /Create circle/ }),
     );
 
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Susu is up to date.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }));
+
     expect(await screen.findByRole('heading', { name: 'Your circle is live' })).toBeInTheDocument();
-    expect(contracts.calls[0].args[0]).toMatchObject({
+    expect(fakeContracts(services).calls[0].args[0]).toMatchObject({
       contributionAmount: 125000000n,
       cycleDurationSecs: 604800,
       maxMembers: 6,
