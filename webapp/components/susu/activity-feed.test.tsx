@@ -39,6 +39,15 @@ describe('ActivityFeed', () => {
     expect(second).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('links each entry to its circle when labelled', () => {
+    render(<ActivityFeed entries={[{ ...entries[0], circleLabel: '50 XLM · Weekly' }]} />);
+
+    expect(screen.getByRole('link', { name: '50 XLM · Weekly' })).toHaveAttribute(
+      'href',
+      `/groups/${SAMPLE_CIRCLES.active}`,
+    );
+  });
+
   it('says so when there is no activity', () => {
     render(<ActivityFeed entries={[]} />);
 
