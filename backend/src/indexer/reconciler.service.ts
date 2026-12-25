@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Circle } from '../domain/circle.js';
 import type { Member } from '../domain/member.js';
+import { LiveEventBus } from '../live/live-event-bus.js';
 import { CircleRepository } from '../repositories/circle.repository.js';
 import { CycleRepository } from '../repositories/cycle.repository.js';
 import { InviteRepository } from '../repositories/invite.repository.js';
@@ -22,7 +23,8 @@ export interface ReconcileReport {
 /**
  * The check job: re-reads every unfinished circle from its contract and
  * repairs the database where it drifted (missed events, an RPC gap after the
- * service slept, a bug). The chain always wins.
+ * service slept, a bug). The chain always wins. Each repaired circle is
+ * announced on the live event bus (`circle_updated`) once committed.
  */
 @Injectable()
 export class ReconcilerService {
@@ -36,6 +38,7 @@ export class ReconcilerService {
     private readonly cycles: CycleRepository,
     private readonly invites: InviteRepository,
     private readonly transactor: Transactor,
+    private readonly live: LiveEventBus,
   ) {}
 
   async reconcileAll(): Promise<ReconcileReport> {
@@ -82,6 +85,8 @@ export class ReconcilerService {
         }
       }
     });
+    if (fixes.length > 0)
+      this.live.publish({ type: 'circle_updated', circleAddress: circle.address });
     return fixes;
   }
 
