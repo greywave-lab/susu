@@ -1,9 +1,10 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Bell, Wallet } from 'lucide-react';
+import { Wallet } from 'lucide-react';
 import { BottomNav } from '@/components/layout/bottom-nav';
 import { SiteFooter } from '@/components/layout/footer';
+import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { TopNav } from '@/components/layout/top-nav';
 import { Logo } from '@/components/susu/shared';
 import { shortenAddress, useWallet } from '@/components/providers/wallet-provider';
@@ -28,10 +29,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Logo />
           <TopNav />
           <div className="top-actions">
-            <button className="icon-button" aria-label="Notifications">
-              <Bell size={18} />
-              <i />
-            </button>
+            <ThemeToggle />
             <button
               className="wallet-button"
               disabled={wallet.isConnecting}
