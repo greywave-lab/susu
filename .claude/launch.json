@@ -3,8 +3,8 @@
   "configurations": [
     {
       "name": "webapp",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--dir", "webapp", "dev"],
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["pnpm", "--dir", "webapp", "dev"],
       "port": 3000
     }
   ]

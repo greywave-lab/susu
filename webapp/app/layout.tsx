@@ -9,6 +9,10 @@ const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono'
 
 const description = 'A modern rotating savings circle for people who grow together.';
 
+// Applies a saved theme choice before paint, so the page never flashes the
+// wrong theme. Runs synchronously; anything saved goes through ThemeToggle.
+const themeInitScript = `(function(){try{var t=localStorage.getItem('susu-theme');if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}})();`;
+
 export const metadata: Metadata = {
   applicationName: 'Susu',
   title: 'Susu — Save together, grow together',
@@ -45,8 +49,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} bg-background`}>
+    <html
+      lang="en"
+      className={`${geistSans.variable} ${geistMono.variable} bg-background`}
+      suppressHydrationWarning
+    >
       <body className="font-sans antialiased">
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <Providers>{children}</Providers>
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>

@@ -1,8 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type SVGProps } from 'react';
-import { Check } from 'lucide-react';
+import type { SVGProps } from 'react';
 import { Logo } from '@/components/susu/shared';
 
 function GithubIcon(props: SVGProps<SVGSVGElement>) {
@@ -43,8 +42,6 @@ const resourceLinks = [
 ];
 
 export function SiteFooter() {
-  const [subscribed, setSubscribed] = useState(false);
-
   return (
     <footer className="site-footer">
       <div className="site-footer-top">
@@ -99,40 +96,6 @@ export function SiteFooter() {
             </a>
           ))}
         </nav>
-
-        <div className="footer-col footer-newsletter">
-          <h3>Get circle updates</h3>
-          <p>News on new features and circle templates, every so often.</p>
-          {subscribed ? (
-            <div className="newsletter-done">
-              <Check size={15} />
-              <span>You&apos;re on the list.</span>
-            </div>
-          ) : (
-            <form
-              className="newsletter-form"
-              onSubmit={(e) => {
-                // Visual only for now — no newsletter backend is wired up yet.
-                e.preventDefault();
-                setSubscribed(true);
-              }}
-            >
-              <div className="newsletter-input">
-                <input
-                  type="email"
-                  required
-                  placeholder="Your email here"
-                  aria-label="Email address"
-                />
-                <button type="submit">Subscribe</button>
-              </div>
-              <label className="newsletter-consent">
-                <input type="checkbox" required />
-                <span>By subscribing, you agree to receive occasional product emails.</span>
-              </label>
-            </form>
-          )}
-        </div>
       </div>
 
       <div className="site-footer-bottom">
