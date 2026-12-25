@@ -3513,3 +3513,51 @@ main {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Transaction progress in the TxSheet: one row per phase. */
+.tx-steps {
+  margin: 4px 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+  list-style: none;
+  font-size: 11px;
+}
+.tx-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+}
+.tx-step > span {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.tx-step-current {
+  color: var(--heading);
+  font-weight: 600;
+}
+.tx-step-current > span {
+  border-color: var(--gold);
+  border-top-color: transparent;
+  animation: tx-spin 0.9s linear infinite;
+}
+.tx-step-done {
+  color: #688061;
+}
+.tx-indexer {
+  text-align: center;
+}
+@keyframes tx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tx-step-current > span {
+    animation: none;
+  }
+}
