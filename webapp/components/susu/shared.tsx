@@ -32,6 +32,11 @@ import type { Circle, GroupDetail, Member } from '@/lib/domain/types';
 import { formatAmount } from '@/lib/format';
 import { shortAddress } from '@/lib/stellar/address';
 import { transactionUrl } from '@/lib/stellar/explorer';
+import type {
+  TransactionResult,
+  TxOptions,
+  TxPhase,
+} from '@/services/contracts/susu-contract-service';
 
 export function Logo({ inverse = false }: { inverse?: boolean }) {
   return (
@@ -159,14 +164,39 @@ export interface TxSheetProps {
   /** What the transaction does, in plain words. */
   note: ReactNode;
   confirmLabel: string;
-  /** Submits the transaction; resolves with its hash. */
-  onConfirm: () => Promise<{ hash: string }>;
+  /** Builds, signs and sends the transaction, reporting its phases; resolves once it's in a ledger. */
+  onConfirm: (options: TxOptions) => Promise<TransactionResult>;
+  /**
+   * After success: resolves true once the backend shows the change (its
+   * indexer has caught up), false if that's taking longer than expected.
+   */
+  waitForIndexer?: (result: TransactionResult) => Promise<boolean>;
   onClose: () => void;
   /** Called after a successful transaction, when the sheet is dismissed. */
-  onDone?: () => void;
+  onDone?: (result: TransactionResult) => void;
 }
 
-/** Confirms a contract call, submits it, and shows the transaction reference. */
+/** What the sheet shows while a transaction is under way. */
+export const TX_PHASE_LABELS: Record<TxPhase, string> = {
+  simulating: 'Preparing the transaction…',
+  signing: 'Waiting for your wallet to sign…',
+  submitting: 'Sending to the network…',
+  confirming: 'Waiting for the ledger to confirm…',
+};
+
+const TX_PHASES: TxPhase[] = ['simulating', 'signing', 'submitting', 'confirming'];
+
+type TxSheetState =
+  | { step: 'review' }
+  | { step: 'pending'; phase: TxPhase }
+  | { step: 'success'; result: TransactionResult; indexer: 'waiting' | 'synced' | 'slow' }
+  | { step: 'failed'; message: string };
+
+/**
+ * Confirms a contract call, then shows it through every state: pending (each
+ * phase, from simulation to the ledger), success (the hash, linked to the
+ * block explorer, and whether Susu shows it yet) or failed (why, with a retry).
+ */
 export function TxSheet({
   open,
   eyebrow,
@@ -175,22 +205,46 @@ export function TxSheet({
   note,
   confirmLabel,
   onConfirm,
+  waitForIndexer,
   onClose,
   onDone,
 }: TxSheetProps) {
-  const [state, setState] = useState<
-    | { step: 'review' }
-    | { step: 'sending' }
-    | { step: 'done'; hash: string }
-    | { step: 'failed'; message: string }
-  >({ step: 'review' });
+  const [state, setState] = useState<TxSheetState>({ step: 'review' });
   if (!open) return null;
 
+  const pending = state.step === 'pending';
   const close = () => {
-    const done = state.step === 'done';
+    // A transaction the wallet is signing can't be called back; keep the sheet up.
+    if (pending) return;
+    const result = state.step === 'success' ? state.result : null;
     setState({ step: 'review' });
     onClose();
-    if (done) onDone?.();
+    if (result) onDone?.(result);
+  };
+
+  const submit = async () => {
+    setState({ step: 'pending', phase: 'simulating' });
+    let result: TransactionResult;
+    try {
+      result = await onConfirm({
+        onPhase: (phase) => setState({ step: 'pending', phase }),
+      });
+    } catch (error) {
+      setState({
+        step: 'failed',
+        message: error instanceof Error ? error.message : 'The transaction failed.',
+      });
+      return;
+    }
+    setState({ step: 'success', result, indexer: waitForIndexer ? 'waiting' : 'synced' });
+    if (waitForIndexer) {
+      const synced = await waitForIndexer(result).catch(() => false);
+      setState((current) =>
+        current.step === 'success' && current.result === result
+          ? { ...current, indexer: synced ? 'synced' : 'slow' }
+          : current,
+      );
+    }
   };
 
   return (
@@ -206,20 +260,37 @@ export function TxSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="tx-title"
+        aria-busy={pending}
       >
-        <button className="modal-close" onClick={close} aria-label="Close">
+        <button className="modal-close" onClick={close} aria-label="Close" disabled={pending}>
           <X size={18} />
         </button>
         <div className="sheet-handle" />
         <span className="eyebrow">{eyebrow}</span>
-        <h2 id="tx-title">{state.step === 'done' ? 'Transaction submitted' : title}</h2>
-        {state.step === 'done' ? (
+        <h2 id="tx-title">{state.step === 'success' ? 'Transaction confirmed' : title}</h2>
+        {state.step === 'success' ? (
           <div className="success-state">
             <div className="success-icon">
               <Check size={23} />
             </div>
             <p>
-              Transaction <code>{shortAddress(state.hash)}</code>
+              Transaction <code>{shortAddress(state.result.hash)}</code>
+              {state.result.ledger > 0 && <> · ledger {state.result.ledger}</>}
+            </p>
+            <a
+              className="text-link"
+              href={transactionUrl(state.result.hash)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Verify on-chain <ExternalLink size={13} />
+            </a>
+            <p className="tx-indexer" role="status">
+              {state.indexer === 'waiting'
+                ? 'Updating Susu with the new state…'
+                : state.indexer === 'synced'
+                  ? 'Susu is up to date.'
+                  : 'Confirmed on-chain. Susu will show it in a moment.'}
             </p>
             <button className="primary-button full" onClick={close}>
               Done
@@ -236,28 +307,31 @@ export function TxSheet({
               <ShieldCheck size={17} />
               <span>{note}</span>
             </div>
+            {state.step === 'pending' && (
+              <ol className="tx-steps" role="status" aria-label="Transaction progress">
+                {TX_PHASES.map((phase, i) => {
+                  const current = TX_PHASES.indexOf(state.phase);
+                  const status = i < current ? 'done' : i === current ? 'current' : 'todo';
+                  return (
+                    <li key={phase} className={`tx-step tx-step-${status}`}>
+                      {status === 'done' ? <Check size={12} /> : <span />}
+                      {TX_PHASE_LABELS[phase]}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
             {state.step === 'failed' && (
               <p className="form-error" role="alert">
                 {state.message}
               </p>
             )}
-            <button
-              className="primary-button full"
-              disabled={state.step === 'sending'}
-              onClick={async () => {
-                setState({ step: 'sending' });
-                try {
-                  const { hash } = await onConfirm();
-                  setState({ step: 'done', hash });
-                } catch (error) {
-                  setState({
-                    step: 'failed',
-                    message: error instanceof Error ? error.message : 'The transaction failed.',
-                  });
-                }
-              }}
-            >
-              {state.step === 'sending' ? 'Waiting for the wallet…' : confirmLabel}{' '}
+            <button className="primary-button full" disabled={pending} onClick={submit}>
+              {pending
+                ? TX_PHASE_LABELS[state.phase]
+                : state.step === 'failed'
+                  ? 'Try again'
+                  : confirmLabel}{' '}
               <ArrowUpRight size={17} />
             </button>
             <p className="fine-print">You&apos;ll review and sign this in your wallet.</p>

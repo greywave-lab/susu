@@ -16,9 +16,11 @@ export function getApiBaseUrl(): string {
 export type DataSource = 'mock' | 'api';
 
 /**
- * Whether services read sample data or the backend. Stays on `mock` until
- * the backend is deployed; set NEXT_PUBLIC_DATA_SOURCE=api to switch.
+ * Where profile and activity screens read from: the backend (the default) or
+ * sample data when NEXT_PUBLIC_DATA_SOURCE=mock (used by the e2e tests).
+ * Circles and contract calls are always real: they read the backend mirror
+ * and send transactions to the contracts, whatever this is set to.
  */
 export function getDataSource(): DataSource {
-  return process.env.NEXT_PUBLIC_DATA_SOURCE === 'api' ? 'api' : 'mock';
+  return process.env.NEXT_PUBLIC_DATA_SOURCE === 'mock' ? 'mock' : 'api';
 }

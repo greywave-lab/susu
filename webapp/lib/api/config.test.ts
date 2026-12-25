@@ -18,13 +18,15 @@ describe('getApiBaseUrl', () => {
 });
 
 describe('getDataSource', () => {
-  it('defaults to mock data', () => {
+  it('defaults to the backend', () => {
     vi.stubEnv('NEXT_PUBLIC_DATA_SOURCE', '');
-    expect(getDataSource()).toBe('mock');
+    expect(getDataSource()).toBe('api');
   });
 
-  it('switches to the API only when set to "api"', () => {
-    vi.stubEnv('NEXT_PUBLIC_DATA_SOURCE', 'api');
+  it('uses sample data only when set to "mock"', () => {
+    vi.stubEnv('NEXT_PUBLIC_DATA_SOURCE', 'mock');
+    expect(getDataSource()).toBe('mock');
+    vi.stubEnv('NEXT_PUBLIC_DATA_SOURCE', 'sample');
     expect(getDataSource()).toBe('api');
   });
 });

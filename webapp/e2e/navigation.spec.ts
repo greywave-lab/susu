@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/mock-api';
 import { withSessionCookie } from './session';
 
 /** The bottom bar on phones, the top bar on wider screens. */

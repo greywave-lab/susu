@@ -9,6 +9,7 @@ import { useWallet } from '@/components/providers/wallet-provider';
 import { GroupCard, PageNotice, SectionHeading } from '@/components/susu/shared';
 import { EmptyState, ErrorState, LoadingState } from '@/components/susu/states';
 import { useCircles, useWalletOverview } from '@/hooks/use-circles';
+import { useLiveVersion } from '@/hooks/use-live-events';
 import { useViewerAddress } from '@/hooks/use-viewer';
 import { tokenSymbol } from '@/lib/circles/view';
 import type { CircleMembership } from '@/lib/domain/types';
@@ -37,8 +38,10 @@ export function GroupsScreen() {
   const router = useRouter();
   const wallet = useWallet();
   const viewer = useViewerAddress();
-  const overview = useWalletOverview(viewer.address);
-  const browse = useCircles();
+  // Any circle changing on-chain may move it in or out of these lists.
+  const live = useLiveVersion();
+  const overview = useWalletOverview(viewer.address, live);
+  const browse = useCircles(live);
   const [joinInput, setJoinInput] = useState('');
   const joinAddress = circleAddressFrom(joinInput);
   const joinError =
@@ -68,7 +71,7 @@ export function GroupsScreen() {
           }
         />
         {viewer.isDemo && (
-          <PageNotice text="Showing sample circles. Connect a wallet to see your own." />
+          <PageNotice text="Showing a sample wallet’s circles. Connect a wallet to see your own." />
         )}
         {!viewer.address ? (
           <div className="connect-prompt">

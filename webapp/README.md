@@ -6,10 +6,14 @@ for the project overview.
 
 ## Status
 
-- Screens read data through services and hooks, not hardcoded arrays. By
-  default the services serve sample data (`lib/sample-data.ts`). Switching
-  `NEXT_PUBLIC_DATA_SOURCE` to `api` makes them read from the backend once it
-  is deployed.
+- Circles come from the backend mirror (`GET /v1/groups...`), which the
+  indexer keeps in step with the chain. There is no sample data for circles.
+  Profiles and activity read the backend too; `NEXT_PUBLIC_DATA_SOURCE=mock`
+  switches only those to sample data (`lib/sample-data.ts`), which the e2e
+  tests use.
+- Screens update live: they subscribe to the backend's event stream
+  (`GET /v1/events/stream`, server-sent events) and reload in the background
+  when a circle changes. If the stream is down they poll every 15 s.
 - Wallet connection (Freighter and LOBSTR, via `@creit.tech/stellar-wallets-kit`)
   is wired up. Freighter is the kit's `VarialModule` (Freighter was renamed
   Varial; the kit's `modules/freighter` is an alias for it). On a desktop
@@ -26,9 +30,14 @@ for the project overview.
   member's stake and missed payments. Circles have no names (a circle is
   "50 XLM · Weekly" plus its short contract address), and there are no USD
   values or reputation tiers, because the contracts keep neither.
-- Contract writes (create, join, leave, start, contribute, settle, invite,
-  revoke invite) have an interface and a mock implementation. The real one, using the connected wallet to sign and
-  the generated contract clients, comes in `feat/frontend-group-flows`.
+- Contract writes are real: create a circle through the factory, then join,
+  leave, start, contribute, settle (advance), invite and revoke, through
+  the typed clients generated from the contracts (`lib/contracts/generated`),
+  signed by the connected wallet. Each transaction shows its pending phases
+  (preparing, waiting for the wallet, sending, confirming), then success
+  with the hash and a "Verify on-chain" link, or the reason it failed with a
+  retry. After success the screen waits until the backend shows the change.
+  See [Contract calls](#contract-calls).
 
 ## Requirements
 
@@ -53,10 +62,14 @@ Opens at http://localhost:3000.
 `NEXT_PUBLIC_` variables are public (sent to the browser). See
 [`.env.example`](.env.example).
 
-| Variable                   | Default | Meaning                                                                                        |
-| -------------------------- | ------- | ---------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_DATA_SOURCE`  | `mock`  | `mock` serves sample data. `api` reads from the backend                                        |
-| `NEXT_PUBLIC_API_BASE_URL` | `/api`  | Backend base URL. `/api` means the webapp's own origin, which forwards requests to the backend |
+| Variable                                | Default                               | Meaning                                                                                                    |
+| --------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_API_BASE_URL`              | `/api`                                | Backend base URL. `/api` means the webapp's own origin, which forwards requests to the backend             |
+| `NEXT_PUBLIC_STELLAR_NETWORK`           | `testnet`                             | `testnet`, `public` or `futurenet`: which network the wallet signs for                                     |
+| `NEXT_PUBLIC_STELLAR_RPC_URL`           | `https://soroban-testnet.stellar.org` | Soroban RPC for simulating and sending transactions. Required on `public` (SDF runs no free mainnet RPC)   |
+| `NEXT_PUBLIC_FACTORY_CONTRACT_ID`       | the testnet factory `CB6LZHKC…DX3BH`  | The Susu factory that creates circles. Required on `public` and `futurenet`                                |
+| `NEXT_PUBLIC_DATA_SOURCE`               | `api`                                 | `mock` switches profiles and activity to sample data (e2e tests). Circles and transactions are always real |
+| `NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID` | none                                  | Lets mobile browsers deep-link into a wallet app over WalletConnect                                        |
 
 `/api/*` is forwarded to the backend by a rewrite in `next.config.mjs`
 (`lib/api/backend-url.mjs`): to `https://susu-service.onrender.com` on Vercel
@@ -66,17 +79,18 @@ origin, so the backend's session cookie is first-party and no CORS is needed.
 
 ## Scripts
 
-| Command             | What it does                                                             |
-| ------------------- | ------------------------------------------------------------------------ |
-| `pnpm dev`          | Start the dev server                                                     |
-| `pnpm build`        | Production build. Fails on type errors                                   |
-| `pnpm start`        | Serve the production build                                               |
-| `pnpm typecheck`    | Type-check everything, including tests                                   |
-| `pnpm test`         | Unit and component tests (Vitest + React Testing Library)                |
-| `pnpm test:watch`   | The same, re-running on change                                           |
-| `pnpm e2e`          | End-to-end tests (Playwright) at desktop, tablet and mobile widths       |
-| `pnpm format`       | Format with Prettier (rules in the root [`.prettierrc`](../.prettierrc)) |
-| `pnpm format:check` | Check formatting, as CI does                                             |
+| Command                   | What it does                                                             |
+| ------------------------- | ------------------------------------------------------------------------ |
+| `pnpm dev`                | Start the dev server                                                     |
+| `pnpm build`              | Production build. Fails on type errors                                   |
+| `pnpm start`              | Serve the production build                                               |
+| `pnpm typecheck`          | Type-check everything, including tests                                   |
+| `pnpm test`               | Unit and component tests (Vitest + React Testing Library)                |
+| `pnpm test:watch`         | The same, re-running on change                                           |
+| `pnpm e2e`                | End-to-end tests (Playwright) at desktop, tablet and mobile widths       |
+| `pnpm contracts:bindings` | Regenerate the typed contract clients from the built contracts           |
+| `pnpm format`             | Format with Prettier (rules in the root [`.prettierrc`](../.prettierrc)) |
+| `pnpm format:check`       | Check formatting, as CI does                                             |
 
 ## Architecture
 
@@ -88,31 +102,34 @@ app/ (routes)
   └─ components/susu/   screens and UI pieces
        └─ hooks/        useCircles, useCircle, useInvites, useWalletOverview,
                         useCircleActivity, useActivityFor, useViewerAddress
+                        useLiveVersion (live updates)
             └─ components/providers/services-provider.tsx   injects the services
                  └─ services/   CirclesService, MembersService, ActivityService, SusuContractService
-                      ├─ Api*     read from the backend through lib/api
-                      └─ Mock*    sample data and fake transactions
-                           └─ lib/   api client, domain types, formatting, sample data
+                      ├─ Api*        read from the backend through lib/api
+                      ├─ Soroban*    contract calls through lib/contracts, signed by the wallet
+                      └─ Mock*       sample profiles and activity (NEXT_PUBLIC_DATA_SOURCE=mock)
+                           └─ lib/   api client, live events, contract clients, domain types, formatting
 ```
 
-| Path                    | Contents                                                                                                                                                                          |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/`                  | App Router routes. Each page renders one screen. `app/providers.tsx` mounts the client-side providers                                                                             |
-| `components/layout/`    | App shell, top nav, bottom nav, and the nav item config                                                                                                                           |
-| `components/susu/`      | Screens and Susu UI pieces (cards, activity feed, loading and error states)                                                                                                       |
-| `components/providers/` | `ServicesProvider` and `useServices()`, `WalletProvider` and `useWallet()`, `SessionProvider` and `useSession()`                                                                  |
-| `components/ui/`        | shadcn/ui primitives                                                                                                                                                              |
-| `hooks/`                | Data hooks over the services. Each returns `{ status, data, error }`                                                                                                              |
-| `services/`             | Service interfaces with API and mock implementations. `services/index.ts` picks them from the environment                                                                         |
-| `lib/api/`              | The HTTP client. It sends `credentials: 'include'` so the backend's httpOnly session cookie travels with every request. The webapp never stores tokens, including in localStorage |
-| `lib/domain/`           | Types the UI works with. They mirror the backend's API responses                                                                                                                  |
-| `lib/circles/`          | `rules.ts`: who may join, leave, start, contribute, settle and invite, mirroring the contracts. `view.ts`: titles, pot, status. `create-form.ts`: the `GroupConfig` checks        |
-| `lib/validation/`       | `rules.ts`: every input rule (addresses, amount, cycle, members, first due date, invites, pagination), mirroring the contracts and the backend                                    |
-| `lib/stellar/`          | Address validation and shortening, the asset list per network, explorer links                                                                                                     |
-| `lib/activity.ts`       | Turns contract events into feed entries                                                                                                                                           |
-| `lib/`                  | Formatting helpers and sample data                                                                                                                                                |
-| `test/`                 | Test helpers, e.g. `renderWithServices`                                                                                                                                           |
-| `e2e/`                  | Playwright specs                                                                                                                                                                  |
+| Path                    | Contents                                                                                                                                                                                                                            |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/`                  | App Router routes. Each page renders one screen. `app/providers.tsx` mounts the client-side providers                                                                                                                               |
+| `components/layout/`    | App shell, top nav, bottom nav, and the nav item config                                                                                                                                                                             |
+| `components/susu/`      | Screens and Susu UI pieces (cards, activity feed, loading and error states)                                                                                                                                                         |
+| `components/providers/` | `ServicesProvider` and `useServices()`, `WalletProvider` and `useWallet()`, `SessionProvider` and `useSession()`                                                                                                                    |
+| `components/ui/`        | shadcn/ui primitives                                                                                                                                                                                                                |
+| `hooks/`                | Data hooks over the services. Each returns `{ status, data, error }`                                                                                                                                                                |
+| `services/`             | Service interfaces and their implementations. `services/index.ts` builds them; `services/wallet/wallet-signer.ts` signs through the wallet kit                                                                                      |
+| `lib/contracts/`        | `generated/`: typed clients from `stellar contract bindings typescript`. `clients.ts`: the slice the app calls. `config.ts`: network, RPC, factory. `errors.ts`: error codes → messages                                             |
+| `lib/api/`              | The HTTP client. It sends `credentials: 'include'` so the backend's httpOnly session cookie travels with every request. The webapp never stores tokens, including in localStorage. `live-events.ts`: the SSE client                 |
+| `lib/domain/`           | Types the UI works with. They mirror the backend's API responses                                                                                                                                                                    |
+| `lib/circles/`          | `rules.ts`: who may join, leave, start, contribute, settle and invite, mirroring the contracts. `view.ts`: titles, pot, status. `create-form.ts`: the `GroupConfig` checks                                                          |
+| `lib/validation/`       | `rules.ts`: every input rule (addresses, amount, cycle, members, first due date, invites, pagination), mirroring the contracts and the backend                                                                                      |
+| `lib/stellar/`          | Address validation and shortening, the asset list per network, explorer links                                                                                                                                                       |
+| `lib/activity.ts`       | Turns contract events into feed entries                                                                                                                                                                                             |
+| `lib/`                  | Formatting helpers and sample data                                                                                                                                                                                                  |
+| `test/`                 | Test helpers: `renderWithServices`, `test/fixtures/circles.ts` (in-memory circles, a fake contract service that records calls, a silent live stream), and `test/fixtures/session.ts` (a fake backend and wallet signer for sign-in) |
+| `e2e/`                  | Playwright specs. `e2e/support/mock-api.ts` serves the backend API from sample data                                                                                                                                                 |
 
 ### Backend routes used
 
@@ -128,6 +145,7 @@ Services name paths without the version.
 | `CirclesService`  | `GET /v1/groups/:address/invites`  | An invite-only circle's open invites                    |
 | `MembersService`  | `GET /v1/members/:address`         | A wallet's circles, created circles and profile         |
 | `ActivityService` | `GET /v1/groups/:address/activity` | A circle's contract events; merged across circles here  |
+| live updates      | `GET /v1/events/stream?circle=…`   | Server-sent `chain_event` / `circle_updated` messages   |
 | `AuthService`     | `POST /v1/auth/challenge`          | A challenge transaction for the wallet to sign          |
 | `AuthService`     | `POST /v1/auth/verify`             | Sets the `susu_session` cookie                          |
 | `AuthService`     | `GET /v1/auth/me`                  | Who the cookie belongs to (401 means signed out)        |
@@ -190,8 +208,43 @@ turns them into an `ApiError` with `status`, `code` (the `error` name),
 - A network failure is an `ApiError` with status `0`.
 - `404` on a circle shows "We couldn't find that circle."
 
-With sample data and no wallet connected, the screens act as the sample
-"you" (`useViewerAddress`), and say so on the page.
+With `NEXT_PUBLIC_DATA_SOURCE=mock` and no wallet connected, the screens act
+as the sample "you" (`useViewerAddress`) and say so on the page. Transactions
+still need a real wallet: they fail with "Connect a wallet to sign this
+transaction."
+
+## Contract calls
+
+`services/contracts/soroban-susu-contract-service.ts` sends every write:
+
+1. **Simulate.** The generated client builds the call with the connected
+   wallet as source and simulates it on the RPC. Contract errors show up here,
+   before the wallet is asked anything.
+2. **Sign.** The wallet kit asks the wallet to sign
+   (`services/wallet/wallet-signer.ts`).
+3. **Send and confirm.** The SDK submits it and waits for the ledger.
+4. **Wait for the backend.** The screen polls until the indexer has stored an
+   event from that transaction (`lib/contracts/wait-for-indexer.ts`), then
+   reloads. A new circle waits until `GET /groups/:address` finds it.
+
+Failures become a `ContractCallError` (`lib/contracts/errors.ts`) with a
+message for people, e.g. `Error(Contract, #10)` from a group becomes "This
+circle is invite-only and your wallet hasn't been invited." It also
+recognises a declined signature, an unfunded account and a low token balance.
+The codes are the contracts' `GroupError` and `FactoryError`, which never
+change.
+
+The clients in `lib/contracts/generated/` are generated, not hand-written.
+After changing a contract's interface, rebuild and regenerate:
+
+```bash
+(cd ../contracts && stellar contract build)
+pnpm contracts:bindings
+```
+
+Each generated file records the sha256 of the wasm it came from; compare it
+with the deployed wasm hash in
+[`contracts/documentation/environment-registry.toml`](../contracts/documentation/environment-registry.toml).
 
 ## What the contracts enforce, and how the UI says it
 
@@ -275,9 +328,12 @@ Playwright runs every spec in three projects:
 
 `e2e/layout.spec.ts` checks every route at each width: the header stays at the
 top after scrolling, nothing scrolls sideways, and the right navigation shows.
-It also checks the wallet button, the contribute sheet, the join flow and the
-create form. Requests to other hosts are blocked, so no wallet extension or
-network access is needed.
+It also checks the wallet button, the contribute sheet, a join attempt
+without a wallet (the failed state) and the create form. `e2e/support/mock-api.ts`
+answers `/api/v1/*` from the sample data, the build uses
+`NEXT_PUBLIC_DATA_SOURCE=mock` (set in `playwright.config.ts` and in CI), and
+requests to other hosts are blocked, so no backend, wallet or network is
+needed.
 
 ```bash
 pnpm exec playwright install chromium   # once
@@ -334,5 +390,7 @@ the folder name, `webapp`, as the project name. The link is stored in
 `.vercel/` (gitignored), so each machine links once.
 
 Set the [environment variables](#environment-variables) in the Vercel project
-(Settings → Environment Variables) or with `vercel env add`. Leave
-`NEXT_PUBLIC_DATA_SOURCE` unset (`mock`) until the backend API is live.
+(Settings → Environment Variables) or with `vercel env add`. On testnet the
+defaults work. Leave `NEXT_PUBLIC_DATA_SOURCE` unset (or remove it) in
+production; `NEXT_PUBLIC_` values are baked in at build time, so redeploy
+after changing one.

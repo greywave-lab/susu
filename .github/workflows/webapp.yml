@@ -76,8 +76,11 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       # Playwright serves this build with `next start` (see playwright.config.ts).
+      # The e2e tests mock the backend and view as the sample wallet.
       - name: Build
         run: pnpm run build
+        env:
+          NEXT_PUBLIC_DATA_SOURCE: mock
 
       - name: E2E tests
         run: pnpm run e2e

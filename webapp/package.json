@@ -15,12 +15,15 @@
     "e2e": "playwright test",
     "vercel:link": "vercel link --project susu",
     "deploy:preview": "vercel deploy",
-    "deploy:prod": "vercel deploy --prod"
+    "deploy:prod": "vercel deploy --prod",
+    "contracts:bindings": "bash scripts/generate-contract-bindings.sh"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
     "@creit.tech/stellar-wallets-kit": "^2.8.0",
+    "@stellar/stellar-sdk": "^17.5.0",
     "@vercel/analytics": "1.6.1",
+    "buffer": "6.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.16.0",

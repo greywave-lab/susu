@@ -4,13 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { ServicesProvider } from '@/components/providers/services-provider';
 import { useCircle, useCircles, useInvites, useWalletOverview } from '@/hooks/use-circles';
 import { buildSampleData, SAMPLE_CIRCLES } from '@/lib/sample-data';
-import { createServices, type Services } from '@/services';
+import type { Services } from '@/services';
 import type { CirclesService } from '@/services/circles/circles-service';
+import { fakeServices } from '@/test/fixtures/circles';
 
 const data = buildSampleData();
 
 function wrapperWith(overrides: Partial<Services>) {
-  const services = { ...createServices({ dataSource: 'mock' }), ...overrides };
+  const services = fakeServices(overrides);
   return ({ children }: { children: ReactNode }) => (
     <ServicesProvider services={services}>{children}</ServicesProvider>
   );
@@ -45,7 +46,7 @@ describe('useCircles', () => {
 });
 
 describe('useCircle', () => {
-  it('reloads when the address or version changes', async () => {
+  it('reloads when the address changes, and in the background on refresh', async () => {
     const getCircle = vi.fn(
       async (address: string) => data.groups.find((g) => g.address === address) ?? null,
     );
@@ -59,6 +60,8 @@ describe('useCircle', () => {
     rerender({ address: SAMPLE_CIRCLES.open, version: 0 });
     await waitFor(() => expect(result.current.data?.address).toBe(SAMPLE_CIRCLES.open));
     rerender({ address: SAMPLE_CIRCLES.open, version: 1 });
+    // A refresh keeps the circle on screen while it reloads.
+    expect(result.current.status).toBe('success');
     await waitFor(() => expect(getCircle).toHaveBeenCalledTimes(3));
   });
 });

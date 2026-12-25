@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/mock-api';
 import { withSessionCookie } from './session';
 
 /**
@@ -24,7 +25,7 @@ const ROUTES = [
 /** The bottom tab bar takes over at this width and below. */
 const MOBILE_MAX_WIDTH = 760;
 
-/** Fail fast on anything that tries to leave the machine (wallet relays, analytics). */
+/** Fail fast on anything that tries to leave the machine (wallet relays, analytics, the RPC). */
 async function blockExternalRequests(page: Page, baseURL: string | undefined) {
   await page.route(
     (url) => !!baseURL && !url.href.startsWith(baseURL),
@@ -124,19 +125,19 @@ test('the contribute sheet opens and closes', async ({ page }) => {
   await expect(sheet).toBeHidden();
 });
 
-test('the join flow can be confirmed', async ({ page }) => {
+test('joining without a connected wallet fails with a reason and a retry', async ({ page }) => {
   await page.goto(`/groups/${OPEN}/join`);
   await expect(page.getByText('Joining locks a stake of 25 XLM')).toBeVisible();
 
   const confirm = page.getByRole('button', { name: /confirm & join/i });
   await confirm.scrollIntoViewIfNeeded();
   await confirm.click();
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: /join circle/i })
-    .click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByRole('button', { name: /join circle/i }).click();
 
-  await expect(page.getByText('Transaction submitted')).toBeVisible();
+  // The sample wallet only stands in for viewing: signing needs a real wallet.
+  await expect(sheet.getByRole('alert')).toHaveText('Connect a wallet to sign this transaction.');
+  await expect(sheet.getByRole('button', { name: /try again/i })).toBeEnabled();
 });
 
 test('the create form renders its fields and submit button', async ({ page }) => {
