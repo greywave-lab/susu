@@ -16,8 +16,9 @@ import {
   deadlineLabel,
 } from '@/components/susu/shared';
 import { EmptyState, ErrorState, InvalidCircleState, LoadingState } from '@/components/susu/states';
-import { useCircleActivity } from '@/hooks/use-activity';
+import { useAsync } from '@/hooks/use-async';
 import { useCircle, useInvites } from '@/hooks/use-circles';
+import { useLiveVersion } from '@/hooks/use-live-events';
 import { useViewerAddress } from '@/hooks/use-viewer';
 import { describeEvent, hasContributed, who } from '@/lib/activity';
 import { circleActions, currentCycle, type ActionName } from '@/lib/circles/rules';
@@ -33,17 +34,18 @@ import {
   tokenSymbol,
 } from '@/lib/circles/view';
 import type { GroupDetail, Invite } from '@/lib/domain/types';
+import { waitForTransaction } from '@/lib/contracts/wait-for-indexer';
 import { formatCadence, formatDate, formatDateTime } from '@/lib/format';
 import { isContractAddress, shortAddress } from '@/lib/stellar/address';
 import { MAX_INVITES_PER_CALL, parseInviteList } from '@/lib/validation/rules';
-import type { TransactionResult } from '@/services/contracts/susu-contract-service';
+import type { TransactionResult, TxOptions } from '@/services/contracts/susu-contract-service';
 
 interface PendingTx {
   title: string;
   amount?: string;
   note: string;
   confirmLabel: string;
-  run: () => Promise<TransactionResult>;
+  run: (options: TxOptions) => Promise<TransactionResult>;
 }
 
 const ACTION_ORDER: Exclude<ActionName, 'invite'>[] = [
@@ -67,14 +69,21 @@ export function GroupDetailScreen({ id }: { id: string }) {
 }
 
 function GroupDetail({ id }: { id: string }) {
-  const { contracts } = useServices();
+  const { contracts, activity: activityService } = useServices();
   const viewer = useViewerAddress();
+  // Reload (in the background) after our own transactions and on live updates.
   const [version, setVersion] = useState(0);
+  const live = useLiveVersion([id]);
+  const refresh = `${version}:${live}`;
   const [pending, setPending] = useState<PendingTx | null>(null);
-  const circle = useCircle(id, version);
+  const circle = useCircle(id, refresh);
   const group = circle.data ?? null;
-  const activity = useCircleActivity(id, version);
-  const invites = useInvites(id, group?.inviteOnly ?? false, version);
+  const activity = useAsync(
+    () => activityService.listCircleActivity(id),
+    [activityService, id],
+    refresh,
+  );
+  const invites = useInvites(id, group?.inviteOnly ?? false, refresh);
 
   if (circle.status === 'loading') {
     return (
@@ -117,7 +126,7 @@ function GroupDetail({ id }: { id: string }) {
           amount: contribution,
           note: 'Joining locks one contribution as your stake. It covers a payment you miss, and is refunded when the circle completes.',
           confirmLabel: 'Join circle',
-          run: () => contracts.joinCircle(group.address),
+          run: (options) => contracts.joinCircle(group.address, options),
         };
       case 'leave':
         return {
@@ -125,14 +134,14 @@ function GroupDetail({ id }: { id: string }) {
           amount: contribution,
           note: 'You can leave until the circle starts. Your stake is refunded and everyone after you moves up one place.',
           confirmLabel: 'Leave and refund my stake',
-          run: () => contracts.leaveCircle(group.address),
+          run: (options) => contracts.leaveCircle(group.address, options),
         };
       case 'start':
         return {
           title: 'Start the circle',
           note: `Starts with the ${group.memberCount} current members, so it runs ${group.memberCount} cycles. Cycle 1 opens now${group.firstDue && new Date(group.firstDue) > now ? `, due ${formatDateTime(group.firstDue)}` : ''}.`,
           confirmLabel: 'Start now',
-          run: () => contracts.startCircle(group.address),
+          run: (options) => contracts.startCircle(group.address, options),
         };
       case 'contribute':
         return {
@@ -140,7 +149,7 @@ function GroupDetail({ id }: { id: string }) {
           amount: contribution,
           note: `Held by the contract until the cycle settles, then paid to ${recipient ? who(recipient, viewer.address) : 'this cycle’s recipient'}.`,
           confirmLabel: 'Confirm contribution',
-          run: () => contracts.contribute(group.address),
+          run: (options) => contracts.contribute(group.address, options),
         };
       case 'advance':
         return {
@@ -148,7 +157,7 @@ function GroupDetail({ id }: { id: string }) {
           amount: potLabel(group),
           note: 'Pays the pot to this cycle’s recipient. Anyone who didn’t pay has it covered from their stake. Then the next cycle opens, or the circle completes and refunds stakes.',
           confirmLabel: 'Settle cycle',
-          run: () => contracts.advanceCycle(group.address),
+          run: (options) => contracts.advanceCycle(group.address, options),
         };
     }
   };
@@ -202,7 +211,7 @@ function GroupDetail({ id }: { id: string }) {
           )}
         </div>
         {viewer.isDemo && (
-          <PageNotice text="Sample circle. Connect a wallet to act as yourself; actions here are simulated." />
+          <PageNotice text="Viewing as a sample wallet. Connect your own wallet to sign transactions." />
         )}
         <div className="detail-grid">
           <section className="rotation-card">
@@ -391,7 +400,7 @@ function GroupDetail({ id }: { id: string }) {
                 title: `Invite ${addresses.length} ${addresses.length === 1 ? 'wallet' : 'wallets'}`,
                 note: `Lets ${addresses.map(shortAddress).join(', ')} join. Invites are public on-chain.`,
                 confirmLabel: 'Send invites',
-                run: () => contracts.inviteMembers(group.address, addresses),
+                run: (options) => contracts.inviteMembers(group.address, addresses, options),
               })
             }
             onRevoke={(address) =>
@@ -399,7 +408,7 @@ function GroupDetail({ id }: { id: string }) {
                 title: 'Revoke invite',
                 note: `${shortAddress(address)} will no longer be able to join. It doesn’t remove anyone who already joined.`,
                 confirmLabel: 'Revoke invite',
-                run: () => contracts.revokeInvite(group.address, address),
+                run: (options) => contracts.revokeInvite(group.address, address, options),
               })
             }
           />
@@ -434,7 +443,15 @@ function GroupDetail({ id }: { id: string }) {
         amount={pending?.amount}
         note={pending?.note ?? ''}
         confirmLabel={pending?.confirmLabel ?? 'Confirm'}
-        onConfirm={() => pending!.run()}
+        onConfirm={(options) => pending!.run(options)}
+        waitForIndexer={async (result) => {
+          const synced = await waitForTransaction(
+            () => activityService.listCircleActivity(id, 20),
+            result.hash,
+          );
+          setVersion((v) => v + 1);
+          return synced;
+        }}
         onClose={() => setPending(null)}
         onDone={() => setVersion((v) => v + 1)}
       />
