@@ -286,10 +286,22 @@ export function overviewFor(groups: GroupDetail[], walletAddress: string): Walle
     const membership = group.members.find((m) => m.walletAddress === walletAddress);
     return membership ? [{ ...toCircle(group), membership }] : [];
   });
+  const createdCircles = groups.filter((g) => g.initiatorAddress === walletAddress).map(toCircle);
+  const mine = groups.filter((g) => g.members.some((m) => m.walletAddress === walletAddress));
   return {
     walletAddress,
     profile: null,
     circles,
-    createdCircles: groups.filter((g) => g.initiatorAddress === walletAddress).map(toCircle),
+    createdCircles,
+    groupContractIds: [...new Set([...circles, ...createdCircles].map((c) => c.address))],
+    reputation: {
+      circlesJoined: circles.length,
+      circlesCompleted: circles.filter((c) => c.status === 'completed').length,
+      // The sample data keeps no per-member contributions, so every settled cycle counts.
+      cyclesCompleted: mine.reduce((sum, g) => sum + g.cycles.filter((c) => c.settled).length, 0),
+      contributionsMade: mine.reduce((sum, g) => sum + g.cycles.filter((c) => c.settled).length, 0),
+      missedPayments: circles.reduce((sum, c) => sum + c.membership.missedCount, 0),
+      payoutsReceived: circles.filter((c) => c.membership.paidOut).length,
+    },
   };
 }
