@@ -1,39 +1,40 @@
 import { describe, expect, it, vi } from 'vitest';
+import { subscribeToLiveEvents } from '@/lib/api/live-events';
 import { createServices } from '@/services';
 import { ApiActivityService } from '@/services/activity/api-activity-service';
 import { MockActivityService } from '@/services/activity/mock-activity-service';
 import { ApiCirclesService } from '@/services/circles/api-circles-service';
-import { MockCirclesService } from '@/services/circles/mock-circles-service';
-import { MockSusuContractService } from '@/services/contracts/mock-susu-contract-service';
+import { SorobanSusuContractService } from '@/services/contracts/soroban-susu-contract-service';
 import { ApiMembersService } from '@/services/members/api-members-service';
 import { MockMembersService } from '@/services/members/mock-members-service';
 
-describe('createServices', () => {
-  it('uses sample data for the mock data source', () => {
-    const services = createServices({ dataSource: 'mock' });
-    expect(services.circles).toBeInstanceOf(MockCirclesService);
-    expect(services.members).toBeInstanceOf(MockMembersService);
-    expect(services.activity).toBeInstanceOf(MockActivityService);
-    expect(services.dataSource).toBe('mock');
-  });
+const http = () => ({ get: vi.fn(), post: vi.fn() });
 
-  it('uses the backend for the api data source', () => {
-    const http = { get: vi.fn(), post: vi.fn() };
-    const services = createServices({ dataSource: 'api', http });
+describe('createServices', () => {
+  it('reads everything from the backend for the api data source', () => {
+    const services = createServices({ dataSource: 'api', http: http() });
     expect(services.circles).toBeInstanceOf(ApiCirclesService);
     expect(services.members).toBeInstanceOf(ApiMembersService);
     expect(services.activity).toBeInstanceOf(ApiActivityService);
     expect(services.dataSource).toBe('api');
   });
 
-  it('keeps contract writes mocked until the wallet is wired in', () => {
-    const http = { get: vi.fn(), post: vi.fn() };
-    expect(createServices({ dataSource: 'api', http }).contracts).toBeInstanceOf(
-      MockSusuContractService,
-    );
+  it('always reads circles from the backend and sends real contract calls', () => {
+    for (const dataSource of ['api', 'mock'] as const) {
+      const services = createServices({ dataSource, http: http() });
+      expect(services.circles).toBeInstanceOf(ApiCirclesService);
+      expect(services.contracts).toBeInstanceOf(SorobanSusuContractService);
+      expect(services.live.subscribe).toBe(subscribeToLiveEvents);
+    }
   });
 
-  it('defaults to the mock data source', () => {
-    expect(createServices().circles).toBeInstanceOf(MockCirclesService);
+  it('keeps sample profiles and activity for the mock data source', () => {
+    const services = createServices({ dataSource: 'mock', http: http() });
+    expect(services.members).toBeInstanceOf(MockMembersService);
+    expect(services.activity).toBeInstanceOf(MockActivityService);
+  });
+
+  it('defaults to the backend', () => {
+    expect(createServices({ http: http() }).dataSource).toBe('api');
   });
 });
