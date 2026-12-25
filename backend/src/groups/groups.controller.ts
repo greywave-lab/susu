@@ -13,9 +13,11 @@ import { contractAddressSchema } from '../common/validation/stellar.schemas.js';
 import {
   chainEventSchema,
   circleSchema,
+  cycleSchema,
   errorSchema,
   groupDetailSchema,
   inviteSchema,
+  memberSchema,
 } from '../docs/api-schemas.js';
 import { GroupsService } from './groups.service.js';
 
@@ -44,6 +46,24 @@ export class GroupsController {
   @ApiNotFoundResponse({ description: 'No circle at that address', standardSchema: errorSchema })
   get(@Param('address', { schema: contractAddressSchema }) address: string) {
     return this.groups.getGroup(address);
+  }
+
+  @Get(':address/members')
+  @RateLimit('reads')
+  @ApiOperation({ summary: "The circle's members, in rotation order" })
+  @ApiOkResponse({ standardSchema: z.array(memberSchema) })
+  @ApiNotFoundResponse({ description: 'No circle at that address', standardSchema: errorSchema })
+  members(@Param('address', { schema: contractAddressSchema }) address: string) {
+    return this.groups.getMembers(address);
+  }
+
+  @Get(':address/cycles')
+  @RateLimit('reads')
+  @ApiOperation({ summary: "The circle's cycles so far, oldest first" })
+  @ApiOkResponse({ standardSchema: z.array(cycleSchema) })
+  @ApiNotFoundResponse({ description: 'No circle at that address', standardSchema: errorSchema })
+  cycles(@Param('address', { schema: contractAddressSchema }) address: string) {
+    return this.groups.getCycles(address);
   }
 
   @Get(':address/activity')

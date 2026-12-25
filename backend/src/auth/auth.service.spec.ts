@@ -5,6 +5,8 @@ import {
   InMemoryAuthChallengeRepository,
   InMemoryUserRepository,
 } from '../../test/support/in-memory.repositories.js';
+import { FakeStorageGateway } from '../../test/support/fake-storage.gateway.js';
+import { ProfileViews } from '../profile/profile-views.js';
 import { AuthService } from './auth.service.js';
 import { ChallengeService } from './challenge.service.js';
 import { SessionService } from './session.service.js';
@@ -22,6 +24,7 @@ describe('AuthService', () => {
       new ChallengeService(settings, new InMemoryAuthChallengeRepository()),
       sessions,
       users,
+      new ProfileViews(new FakeStorageGateway()),
     );
   });
 

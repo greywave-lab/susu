@@ -10,7 +10,14 @@ import type { Env } from '../../config/env.schema.js';
  * (per minute). The others apply only to routes marked with @RateLimit, on
  * top of the two global ones. Every limit comes from the environment.
  */
-export const ROUTE_LIMITS = ['reads', 'challenge', 'verify'] as const;
+export const ROUTE_LIMITS = [
+  'reads',
+  'challenge',
+  'verify',
+  'stream',
+  'writes',
+  'uploads',
+] as const;
 export type RouteLimit = (typeof ROUTE_LIMITS)[number];
 
 export const THROTTLER_NAMES = ['burst', 'default', ...ROUTE_LIMITS] as const;
@@ -48,5 +55,8 @@ export function throttlers(config: ConfigService<Env, true>): ThrottlerOptions[]
     perRoute('reads', get('RATE_LIMIT_READS_PER_MINUTE')),
     perRoute('challenge', get('RATE_LIMIT_CHALLENGE_PER_MINUTE')),
     perRoute('verify', get('RATE_LIMIT_VERIFY_PER_MINUTE')),
+    perRoute('stream', get('RATE_LIMIT_STREAM_PER_MINUTE')),
+    perRoute('writes', get('RATE_LIMIT_WRITES_PER_MINUTE')),
+    perRoute('uploads', get('RATE_LIMIT_UPLOADS_PER_MINUTE')),
   ];
 }

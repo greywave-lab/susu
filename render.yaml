@@ -79,5 +79,13 @@ services:
         value: '200'
       - key: RECONCILE_INTERVAL_MS
         value: '300000'
+      # ----- Supabase Storage (avatars) -----
+      # Optional: without the URL and key, avatar uploads answer 503.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: avatars
       # CORS_ORIGINS is left unset: the webapp proxies through its own /api
       # routes, which needs no CORS. Add it in the dashboard if that changes.
