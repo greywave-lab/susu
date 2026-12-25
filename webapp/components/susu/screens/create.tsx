@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowRight, CalendarDays } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { useServices } from '@/components/providers/services-provider';
@@ -14,6 +14,7 @@ import {
   type Cadence,
   type CreateFormValues,
 } from '@/lib/circles/create-form';
+import { waitUntil } from '@/lib/contracts/wait-for-indexer';
 import { MAX_MEMBERS, MIN_MEMBERS } from '@/lib/validation/rules';
 import { formatAmount } from '@/lib/format';
 import { TOKENS } from '@/lib/stellar/tokens';
@@ -26,7 +27,7 @@ const MEMBER_OPTIONS = Array.from(
 );
 
 export function CreateGroupScreen() {
-  const { contracts } = useServices();
+  const { contracts, circles } = useServices();
   const viewer = useViewerAddress();
   const tokens = TOKENS[getStellarNetworkName()];
   const [values, setValues] = useState<CreateFormValues>({
@@ -41,6 +42,9 @@ export function CreateGroupScreen() {
   const [touched, setTouched] = useState<Partial<Record<keyof CreateFormValues, boolean>>>({});
   const [pending, setPending] = useState<CreateCircleInput | null>(null);
   const [created, setCreated] = useState<string | null>(null);
+  // The new circle's address, known once the transaction succeeds; the
+  // "created" page shows after the sheet is dismissed.
+  const createdAddress = useRef<string | null>(null);
 
   const set = <K extends keyof CreateFormValues>(key: K, value: CreateFormValues[K]) => {
     setValues((current) => ({ ...current, [key]: value }));
@@ -227,7 +231,7 @@ export function CreateGroupScreen() {
             <p className="form-terms">
               Creating a circle is a wallet transaction: it deploys the circle&apos;s contract and
               locks your stake of one contribution, refunded when the circle completes.
-              {viewer.isDemo && ' (Sample mode: no wallet transaction is sent.)'}
+              {!viewer.address || viewer.isDemo ? ' Connect a wallet to sign it.' : ''}
             </p>
           </form>
         </div>
@@ -239,12 +243,16 @@ export function CreateGroupScreen() {
         amount={stake}
         note="This deploys the circle and locks one contribution as your stake. It covers a missed payment, and is refunded when the circle completes."
         confirmLabel="Create circle"
-        onConfirm={async () => {
-          const result = await contracts.createCircle(pending!);
-          setCreated(result.circleAddress);
+        onConfirm={async (options) => {
+          const result = await contracts.createCircle(pending!, options);
+          createdAddress.current = result.circleAddress;
           return result;
         }}
+        waitForIndexer={() =>
+          waitUntil(async () => !!(await circles.getCircle(createdAddress.current!)))
+        }
         onClose={() => setPending(null)}
+        onDone={() => setCreated(createdAddress.current)}
       />
     </AppShell>
   );

@@ -20,6 +20,19 @@ export class PrismaChainEventRepository extends ChainEventRepository {
     return rows.map(toChainEvent);
   }
 
+  async listByCircles(circleAddresses: string[], limit: number, beforeLedger?: number) {
+    if (circleAddresses.length === 0) return [];
+    const rows = await this.prisma.db.chainEvent.findMany({
+      where: {
+        circleAddress: { in: circleAddresses },
+        ...(beforeLedger === undefined ? {} : { ledger: { lt: beforeLedger } }),
+      },
+      orderBy: [{ ledger: 'desc' }, { eventIndex: 'desc' }],
+      take: limit,
+    });
+    return rows.map(toChainEvent);
+  }
+
   async record(event: ChainEvent) {
     // The unique (contract, ledger, tx, index) key turns a repeat into a no-op.
     const { count } = await this.prisma.db.chainEvent.createMany({

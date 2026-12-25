@@ -9,6 +9,7 @@ import { useWallet } from '@/components/providers/wallet-provider';
 import { AvatarStack, BackLink, PageNotice, TxSheet } from '@/components/susu/shared';
 import { ErrorState, InvalidCircleState, LoadingState } from '@/components/susu/states';
 import { useCircle, useInvites } from '@/hooks/use-circles';
+import { useLiveVersion } from '@/hooks/use-live-events';
 import { useViewerAddress } from '@/hooks/use-viewer';
 import { who } from '@/lib/activity';
 import { circleActions } from '@/lib/circles/rules';
@@ -21,6 +22,7 @@ import {
   statusDetail,
   statusLabel,
 } from '@/lib/circles/view';
+import { waitForTransaction } from '@/lib/contracts/wait-for-indexer';
 import { formatCadence, formatDateTime, formatDuration } from '@/lib/format';
 import { isContractAddress } from '@/lib/stellar/address';
 
@@ -37,15 +39,18 @@ export function JoinGroupScreen({ id }: { id: string }) {
 }
 
 function JoinGroup({ id }: { id: string }) {
-  const { contracts } = useServices();
+  const { contracts, activity } = useServices();
   const wallet = useWallet();
   const viewer = useViewerAddress();
   const [version, setVersion] = useState(0);
+  // Spots fill up and invites arrive while the page is open.
+  const live = useLiveVersion([id]);
+  const refresh = `${version}:${live}`;
   const [confirming, setConfirming] = useState(false);
   const [joined, setJoined] = useState(false);
-  const circle = useCircle(id, version);
+  const circle = useCircle(id, refresh);
   const group = circle.data ?? null;
-  const invites = useInvites(id, group?.inviteOnly ?? false, version);
+  const invites = useInvites(id, group?.inviteOnly ?? false, refresh);
 
   if (circle.status === 'loading') {
     return (
@@ -184,7 +189,7 @@ function JoinGroup({ id }: { id: string }) {
           starts.
         </p>
         {viewer.isDemo && (
-          <PageNotice text="Sample mode: joining is simulated and no wallet transaction is sent." />
+          <PageNotice text="Viewing as a sample wallet. Connect your own wallet to join." />
         )}
       </div>
       <TxSheet
@@ -194,10 +199,18 @@ function JoinGroup({ id }: { id: string }) {
         amount={contribution}
         note="Locks one contribution as your stake: it covers a payment you miss, and is refunded when the circle completes."
         confirmLabel="Join circle"
-        onConfirm={async () => {
-          const result = await contracts.joinCircle(group.address);
+        onConfirm={async (options) => {
+          const result = await contracts.joinCircle(group.address, options);
           setJoined(true);
           return result;
+        }}
+        waitForIndexer={async (result) => {
+          const synced = await waitForTransaction(
+            () => activity.listCircleActivity(group.address, 20),
+            result.hash,
+          );
+          setVersion((v) => v + 1);
+          return synced;
         }}
         onClose={() => setConfirming(false)}
         onDone={() => setVersion((v) => v + 1)}

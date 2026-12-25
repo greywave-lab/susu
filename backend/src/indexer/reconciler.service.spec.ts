@@ -2,6 +2,7 @@ import { accountAddress, aCircle, aCycle, aMember } from '../../test/support/bui
 import { FakeChainSource } from '../../test/support/fake-chain-source.js';
 import { inMemoryRepositories } from '../../test/support/in-memory.repositories.js';
 import type { GroupSnapshot } from './chain-source.js';
+import { InProcessLiveEventBus, type LiveEvent } from '../live/live-event-bus.js';
 import { ReconcilerService } from './reconciler.service.js';
 
 const STARTED = 1767225600;
@@ -11,10 +12,14 @@ describe('ReconcilerService', () => {
   let chain: FakeChainSource;
   let repos: ReturnType<typeof inMemoryRepositories>;
   let reconciler: ReconcilerService;
+  let published: LiveEvent[];
 
   beforeEach(() => {
     chain = new FakeChainSource();
     repos = inMemoryRepositories();
+    const live = new InProcessLiveEventBus();
+    published = [];
+    live.subscribe((event) => published.push(event));
     reconciler = new ReconcilerService(
       chain,
       repos.circles,
@@ -22,6 +27,7 @@ describe('ReconcilerService', () => {
       repos.cycles,
       repos.invites,
       repos.transactor,
+      live,
     );
   });
 
@@ -106,6 +112,15 @@ describe('ReconcilerService', () => {
     await reconciler.reconcileAll();
 
     expect(await reconciler.reconcileAll()).toEqual({ checked: 1, repaired: 0, failed: 0 });
+  });
+
+  it('announces each repaired circle on the live bus, and only those', async () => {
+    const { circle } = await driftedCircle();
+
+    await reconciler.reconcileAll();
+    await reconciler.reconcileAll();
+
+    expect(published).toEqual([{ type: 'circle_updated', circleAddress: circle.address }]);
   });
 
   it('revokes invites the contract no longer has', async () => {

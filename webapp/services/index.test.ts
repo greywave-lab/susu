@@ -1,22 +1,39 @@
 import { describe, expect, it } from 'vitest';
+import { subscribeToLiveEvents } from '@/lib/api/live-events';
+import { SAMPLE_WALLETS } from '@/lib/sample-data';
 import { createServices } from '@/services';
 import { ApiActivityService } from '@/services/activity/api-activity-service';
 import { ApiCirclesService } from '@/services/circles/api-circles-service';
-import { MockCirclesService } from '@/services/circles/mock-circles-service';
-import { MockSusuContractService } from '@/services/contracts/mock-susu-contract-service';
+import { SorobanSusuContractService } from '@/services/contracts/soroban-susu-contract-service';
 import { ApiMembersService } from '@/services/members/api-members-service';
 import { ApiProfileService } from '@/services/profile/api-profile-service';
 import { fakeHttp } from '@/test/fixtures/profile';
-import { SAMPLE_WALLETS } from '@/lib/sample-data';
 
 describe('createServices', () => {
-  it('uses sample data for the mock data source, with profile writes still on the backend', async () => {
+  it('reads everything from the backend for the api data source', () => {
+    const services = createServices({ dataSource: 'api', http: fakeHttp() });
+    expect(services.circles).toBeInstanceOf(ApiCirclesService);
+    expect(services.members).toBeInstanceOf(ApiMembersService);
+    expect(services.activity).toBeInstanceOf(ApiActivityService);
+    expect(services.profile).toBeInstanceOf(ApiProfileService);
+    expect(services.dataSource).toBe('api');
+  });
+
+  it('always reads circles from the backend, sends real contract calls and edits the profile on the backend', () => {
+    for (const dataSource of ['api', 'mock'] as const) {
+      const services = createServices({ dataSource, http: fakeHttp() });
+      expect(services.circles).toBeInstanceOf(ApiCirclesService);
+      expect(services.contracts).toBeInstanceOf(SorobanSusuContractService);
+      expect(services.profile).toBeInstanceOf(ApiProfileService);
+      expect(services.live.subscribe).toBe(subscribeToLiveEvents);
+    }
+  });
+
+  it('keeps sample profiles and activity for the mock data source', async () => {
     const http = fakeHttp();
     const services = createServices({ dataSource: 'mock', http });
-    expect(services.circles).toBeInstanceOf(MockCirclesService);
     expect(services.members).not.toBeInstanceOf(ApiMembersService);
-    expect(services.profile).toBeInstanceOf(ApiProfileService);
-    expect(services.dataSource).toBe('mock');
+    expect(services.activity).not.toBeInstanceOf(ApiActivityService);
 
     const overview = await services.members.getWallet(SAMPLE_WALLETS.you);
     const events = await services.activity.listWalletActivity(SAMPLE_WALLETS.you);
@@ -33,24 +50,7 @@ describe('createServices', () => {
     expect(older.every((e) => e.ledger < second.ledger)).toBe(true);
   });
 
-  it('uses the backend for the api data source', () => {
-    const http = fakeHttp();
-    const services = createServices({ dataSource: 'api', http });
-    expect(services.circles).toBeInstanceOf(ApiCirclesService);
-    expect(services.members).toBeInstanceOf(ApiMembersService);
-    expect(services.activity).toBeInstanceOf(ApiActivityService);
-    expect(services.profile).toBeInstanceOf(ApiProfileService);
-    expect(services.dataSource).toBe('api');
-  });
-
-  it('keeps contract writes mocked until the wallet is wired in', () => {
-    const http = fakeHttp();
-    expect(createServices({ dataSource: 'api', http }).contracts).toBeInstanceOf(
-      MockSusuContractService,
-    );
-  });
-
-  it('defaults to the mock data source', () => {
-    expect(createServices().circles).toBeInstanceOf(MockCirclesService);
+  it('defaults to the backend', () => {
+    expect(createServices({ http: fakeHttp() }).dataSource).toBe('api');
   });
 });

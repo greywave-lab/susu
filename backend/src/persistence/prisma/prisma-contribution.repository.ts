@@ -18,6 +18,14 @@ export class PrismaContributionRepository extends ContributionRepository {
     return rows.map(toContribution);
   }
 
+  async listByWallet(walletAddress: string) {
+    const rows = await this.prisma.db.contribution.findMany({
+      where: { walletAddress },
+      orderBy: { createdAt: 'asc' },
+    });
+    return rows.map(toContribution);
+  }
+
   async record(contribution: Contribution) {
     // skipDuplicates makes a repeat of the same (circle, cycle, wallet) a no-op.
     await this.prisma.db.contribution.createMany({ data: [contribution], skipDuplicates: true });

@@ -21,7 +21,10 @@ export class MeController {
   @Get()
   @Authenticated()
   @ApiCookieAuth(SESSION_AUTH)
-  @ApiOperation({ summary: "The signed-in wallet's circles, created circles and profile" })
+  @ApiOperation({
+    summary:
+      "The signed-in wallet's profile, circles, created circles, group contract IDs and reputation",
+  })
   @ApiOkResponse({ standardSchema: walletOverviewSchema })
   @ApiUnauthorizedResponse({ description: 'Not signed in', standardSchema: errorSchema })
   get(@CurrentUser() user: SessionUser) {

@@ -23,8 +23,12 @@ export interface WalletState {
   isConnecting: boolean;
   /** Set when the last connect attempt failed; cleared on the next try. */
   error: string | null;
-  /** Opens the wallet picker (Freighter, LOBSTR, and others). */
-  connect: () => Promise<void>;
+  /**
+   * Opens the wallet picker (Freighter, LOBSTR, and others). Resolves to the
+   * connected address, or null if the user closed the picker or it failed
+   * (then `error` says why).
+   */
+  connect: () => Promise<string | null>;
   disconnect: () => Promise<void>;
 }
 
@@ -62,12 +66,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const connect = useCallback(async () => {
+  const connect = useCallback(async (): Promise<string | null> => {
     setIsConnecting(true);
     setError(null);
     try {
       const account = await connectWallet();
       setAddress(account.address);
+      return account.address;
     } catch (err) {
       // The kit rejects with a plain `{ code, message }` object, not an Error instance.
       const message =
@@ -76,6 +81,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           : null) ?? 'Could not connect to the wallet.';
       // Rejected with this message when the user closes the picker — not a real error.
       if (message !== 'The user closed the modal.') setError(message);
+      return null;
     } finally {
       setIsConnecting(false);
     }

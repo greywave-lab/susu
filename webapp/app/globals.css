@@ -230,6 +230,31 @@ main {
   min-height: calc(100vh - 140px);
 }
 
+/* Shown when proxy.ts redirected here because a page needs sign-in. */
+.sign-in-prompt {
+  max-width: 1180px;
+  margin: 16px auto 0;
+  padding: 14px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 14px;
+}
+.sign-in-prompt p {
+  margin: 0;
+  flex: 1 1 220px;
+}
+.sign-in-prompt .sign-in-error {
+  flex-basis: 100%;
+  color: var(--terra);
+  font-size: 13px;
+}
+
 /* Site footer */
 .site-footer {
   margin-top: 60px;
@@ -3511,5 +3536,53 @@ main {
 @media (max-width: 640px) {
   .record-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Transaction progress in the TxSheet: one row per phase. */
+.tx-steps {
+  margin: 4px 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+  list-style: none;
+  font-size: 11px;
+}
+.tx-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+}
+.tx-step > span {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.tx-step-current {
+  color: var(--heading);
+  font-weight: 600;
+}
+.tx-step-current > span {
+  border-color: var(--gold);
+  border-top-color: transparent;
+  animation: tx-spin 0.9s linear infinite;
+}
+.tx-step-done {
+  color: #688061;
+}
+.tx-indexer {
+  text-align: center;
+}
+@keyframes tx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tx-step-current > span {
+    animation: none;
   }
 }

@@ -110,4 +110,27 @@ describe('GroupsService', () => {
       await expect(service.getInvites(aCircle().address)).rejects.toBeInstanceOf(NotFoundException);
     });
   });
+
+  describe('getMembers and getCycles', () => {
+    it('returns members in rotation order and cycles oldest first', async () => {
+      const circle = aCircle();
+      await repos.circles.upsert(circle);
+      const second = aMember({ circleAddress: circle.address, position: 1 });
+      const first = aMember({ circleAddress: circle.address, position: 0 });
+      await repos.members.upsert(second);
+      await repos.members.upsert(first);
+      const c2 = aCycle({ circleAddress: circle.address, number: 2 });
+      const c1 = aCycle({ circleAddress: circle.address, number: 1 });
+      await repos.cycles.upsert(c2);
+      await repos.cycles.upsert(c1);
+
+      expect(await service.getMembers(circle.address)).toEqual([first, second]);
+      expect(await service.getCycles(circle.address)).toEqual([c1, c2]);
+    });
+
+    it('throws NotFoundException for an unknown circle', async () => {
+      await expect(service.getMembers(aCircle().address)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.getCycles(aCircle().address)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
 });
