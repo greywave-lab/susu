@@ -6,10 +6,13 @@ for the project overview.
 
 ## Status
 
-- Screens read data through services and hooks, not hardcoded arrays.
-  Wallets, activity and profiles always come from the backend. Circles serve
-  sample data (`lib/sample-data.ts`) by default; `NEXT_PUBLIC_DATA_SOURCE=api`
-  makes them read from the backend too.
+- Screens read data through services and hooks, not hardcoded arrays. By
+  default (`NEXT_PUBLIC_DATA_SOURCE` unset or `mock`) circles, wallets and
+  activity come from sample data (`lib/sample-data.ts`); with `api` they come
+  from the backend. Profile edits (display name, avatar) always go to the
+  backend, since they need a real session. The mock members and activity
+  services are gone; `sampleWalletServices` in `lib/sample-data.ts` stands in
+  for them in mock mode only.
 - The profile page shows the wallet's real reputation (cycles completed,
   missed payments, contributions, payouts, circles joined and completed), its
   group contract IDs, and lets the signed-in wallet edit its display name and
@@ -94,7 +97,7 @@ app/ (routes)
             └─ components/providers/services-provider.tsx   injects the services
                  └─ services/   CirclesService, MembersService, ActivityService, ProfileService, SusuContractService
                       ├─ Api*     read from (and write profiles to) the backend through lib/api
-                      └─ Mock*    sample circles and fake transactions
+                      └─ Mock*    sample data and fake transactions
                            └─ lib/   api client, domain types, formatting, sample data
 ```
 
