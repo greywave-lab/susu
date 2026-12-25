@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowDownLeft,
   ChevronDown,
@@ -35,8 +36,15 @@ const KIND_STYLE: Record<ActivityKind, { icon: LucideIcon; tone: string }> = {
   other: { icon: RotateCw, tone: 'muted' },
 };
 
-/** A timeline of contract events, each with a "Verify on-chain" disclosure. */
-export function ActivityFeed({ entries }: { entries: ActivityEntry[] }) {
+/** A feed entry, optionally labelled with its circle (in feeds that mix circles). */
+export type FeedEntry = ActivityEntry & { circleLabel?: string };
+
+/**
+ * A timeline of contract events, each with a "Verify on-chain" disclosure
+ * that links the transaction on stellar.expert, so anyone can check the
+ * event against the chain rather than trusting the backend's copy.
+ */
+export function ActivityFeed({ entries }: { entries: FeedEntry[] }) {
   const [open, setOpen] = useState<string | null>(null);
 
   if (entries.length === 0) {
@@ -56,6 +64,11 @@ export function ActivityFeed({ entries }: { entries: ActivityEntry[] }) {
             <div className="activity-copy">
               <strong>{entry.title}</strong>
               <span>{entry.detail}</span>
+              {entry.circleLabel && entry.circleAddress && (
+                <Link className="text-link" href={`/groups/${entry.circleAddress}`}>
+                  {entry.circleLabel}
+                </Link>
+              )}
             </div>
             <time>{entry.timeLabel}</time>
             <button
@@ -73,7 +86,12 @@ export function ActivityFeed({ entries }: { entries: ActivityEntry[] }) {
                 <span>
                   Ledger <code>{entry.ledger.toLocaleString('en-US')}</code>
                 </span>
-                <a href={transactionUrl(entry.txHash)} target="_blank" rel="noreferrer">
+                <a
+                  href={transactionUrl(entry.txHash)}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="View this transaction on stellar.expert"
+                >
                   Open explorer <ExternalLink size={12} />
                 </a>
               </div>
