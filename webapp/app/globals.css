@@ -230,6 +230,31 @@ main {
   min-height: calc(100vh - 140px);
 }
 
+/* Shown when proxy.ts redirected here because a page needs sign-in. */
+.sign-in-prompt {
+  max-width: 1180px;
+  margin: 16px auto 0;
+  padding: 14px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 14px;
+}
+.sign-in-prompt p {
+  margin: 0;
+  flex: 1 1 220px;
+}
+.sign-in-prompt .sign-in-error {
+  flex-basis: 100%;
+  color: var(--terra);
+  font-size: 13px;
+}
+
 /* Site footer */
 .site-footer {
   margin-top: 60px;
