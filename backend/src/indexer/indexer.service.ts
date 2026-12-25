@@ -1,4 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
+import type { ChainEvent } from '../domain/chain-event.js';
+import { LiveEventBus } from '../live/live-event-bus.js';
 import { ChainEventRepository } from '../repositories/chain-event.repository.js';
 import { CircleRepository } from '../repositories/circle.repository.js';
 import { IndexerCursorRepository } from '../repositories/indexer-cursor.repository.js';
@@ -29,7 +31,8 @@ export const GROUPS_STREAM = 'groups';
  *
  * Each event is recorded once (the event log's unique key) and its effects
  * are applied only when it was newly recorded, in the same transaction, so
- * re-reading a page changes nothing.
+ * re-reading a page changes nothing. Once committed, each new event is
+ * published on the live event bus (the SSE stream).
  */
 @Injectable()
 export class IndexerService {
@@ -44,6 +47,7 @@ export class IndexerService {
     private readonly transactor: Transactor,
     private readonly projector: EventProjector,
     private readonly settings: IndexerSettings,
+    private readonly live: LiveEventBus,
   ) {}
 
   /** One polling round. Overlapping calls are skipped. Returns events processed. */
@@ -117,25 +121,31 @@ export class IndexerService {
     }
   }
 
-  /** Records the event and applies it if new. Returns 1 if it was new. */
-  private process(event: ChainEventRecord): Promise<number> {
-    return this.transactor.run(async () => {
+  /**
+   * Records the event and applies it if new, then (after the commit)
+   * publishes it. Returns 1 if it was new.
+   */
+  private async process(event: ChainEventRecord): Promise<number> {
+    const stored: ChainEvent = {
+      contractAddress: event.contractAddress,
+      circleAddress: EventProjector.circleAddressOf(event),
+      name: event.name,
+      ledger: event.ledger,
+      ledgerClosedAt: event.ledgerClosedAt,
+      txHash: event.txHash,
+      eventIndex: event.eventIndex,
+      topics: event.topics,
+      data: event.data,
+    };
+    const isNew = await this.transactor.run(async () => {
       if (event.name === 'group_created') await this.projector.registerCircle(event);
-      const isNew = await this.events.record({
-        contractAddress: event.contractAddress,
-        circleAddress: EventProjector.circleAddressOf(event),
-        name: event.name,
-        ledger: event.ledger,
-        ledgerClosedAt: event.ledgerClosedAt,
-        txHash: event.txHash,
-        eventIndex: event.eventIndex,
-        topics: event.topics,
-        data: event.data,
-      });
-      if (!isNew) return 0;
+      if (!(await this.events.record(stored))) return false;
       await this.projector.apply(event);
-      return 1;
+      return true;
     });
+    if (!isNew) return 0;
+    this.live.publish({ type: 'chain_event', event: stored });
+    return 1;
   }
 
   /**

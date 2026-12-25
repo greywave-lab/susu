@@ -105,4 +105,44 @@ describe('envSchema', () => {
       );
     });
   });
+
+  describe('rate limits', () => {
+    it('applies the defaults for the stream, writes and uploads limits', () => {
+      const env = envSchema.parse(valid);
+      expect(env.RATE_LIMIT_STREAM_PER_MINUTE).toBe(10);
+      expect(env.RATE_LIMIT_WRITES_PER_MINUTE).toBe(30);
+      expect(env.RATE_LIMIT_UPLOADS_PER_MINUTE).toBe(5);
+    });
+  });
+
+  describe('Supabase Storage', () => {
+    it('is optional, with the avatars bucket by default', () => {
+      const env = envSchema.parse(valid);
+      expect(env.SUPABASE_URL).toBeUndefined();
+      expect(env.SUPABASE_SERVICE_ROLE_KEY).toBeUndefined();
+      expect(env.SUPABASE_STORAGE_BUCKET).toBe('avatars');
+    });
+
+    it('treats empty values as unset', () => {
+      const env = envSchema.parse({ ...valid, SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: ' ' });
+      expect(env.SUPABASE_URL).toBeUndefined();
+      expect(env.SUPABASE_SERVICE_ROLE_KEY).toBeUndefined();
+    });
+
+    it('rejects a SUPABASE_URL that is not a URL', () => {
+      expect(envSchema.safeParse({ ...valid, SUPABASE_URL: 'not a url' }).success).toBe(false);
+    });
+
+    it('reads the project URL, key and bucket', () => {
+      const env = envSchema.parse({
+        ...valid,
+        SUPABASE_URL: 'https://abcd.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'service-key',
+        SUPABASE_STORAGE_BUCKET: 'profile-pictures',
+      });
+      expect(env.SUPABASE_URL).toBe('https://abcd.supabase.co');
+      expect(env.SUPABASE_SERVICE_ROLE_KEY).toBe('service-key');
+      expect(env.SUPABASE_STORAGE_BUCKET).toBe('profile-pictures');
+    });
+  });
 });

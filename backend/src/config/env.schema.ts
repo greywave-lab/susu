@@ -9,6 +9,12 @@ const postgresUrl = z.url({
 /** A requests-per-window limit from the environment. */
 const rateLimit = z.coerce.number().int().min(1).max(100_000);
 
+/** An optional value where an empty string (e.g. `KEY=` in .env) means unset. */
+const optionalString = z
+  .string()
+  .optional()
+  .transform((value) => value?.trim() || undefined);
+
 /** "true"/"false"/"1"/"0" etc. from the environment, as a boolean. */
 const envBoolean = z.stringbool();
 
@@ -107,6 +113,23 @@ export const envSchema = z.object({
   RATE_LIMIT_CHALLENGE_PER_MINUTE: rateLimit.default(10),
   /** POST /v1/auth/verify, per minute. Each one checks signatures. */
   RATE_LIMIT_VERIFY_PER_MINUTE: rateLimit.default(5),
+  /** New live-update connections (GET /v1/events/stream), per minute. */
+  RATE_LIMIT_STREAM_PER_MINUTE: rateLimit.default(10),
+  /** Profile and avatar changes (PATCH /v1/me/profile, POST/DELETE /v1/me/avatar), per minute. */
+  RATE_LIMIT_WRITES_PER_MINUTE: rateLimit.default(30),
+  /** Signed avatar upload URLs (POST /v1/me/avatar/upload-url), per minute. */
+  RATE_LIMIT_UPLOADS_PER_MINUTE: rateLimit.default(5),
+
+  // ----- Supabase Storage (avatars) -----
+  // All optional: without SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY the
+  // avatar routes answer 503 and profiles have no avatar URL.
+
+  /** The Supabase project URL, e.g. https://abcd.supabase.co. */
+  SUPABASE_URL: optionalString.pipe(z.url().optional()),
+  /** Service-role key. Server only: it bypasses Storage policies. */
+  SUPABASE_SERVICE_ROLE_KEY: optionalString,
+  /** Public bucket that holds avatars. */
+  SUPABASE_STORAGE_BUCKET: z.string().trim().min(1).default('avatars'),
 
   // ----- Indexer -----
 

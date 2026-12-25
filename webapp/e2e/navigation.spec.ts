@@ -1,6 +1,12 @@
 import { expect, test } from './support/mock-api';
+import { withSessionCookie } from './session';
 
 /** The bottom bar on phones, the top bar on wider screens. */
+
+test.beforeEach(async ({ context, baseURL }) => {
+  // /profile and /groups/new need sign-in (proxy.ts); see sign-in.spec.ts.
+  await withSessionCookie(context, baseURL);
+});
 
 test.describe('mobile', () => {
   test.skip(({ isMobile }) => !isMobile, 'mobile layout only');

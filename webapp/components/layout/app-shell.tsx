@@ -1,25 +1,20 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { Wallet } from 'lucide-react';
+import { Suspense, type ReactNode } from 'react';
 import { BottomNav } from '@/components/layout/bottom-nav';
 import { SiteFooter } from '@/components/layout/footer';
+import { SessionButton } from '@/components/layout/session-button';
+import { SignInPrompt } from '@/components/layout/sign-in-prompt';
 import { ThemeToggle } from '@/components/layout/theme-toggle';
 import { TopNav } from '@/components/layout/top-nav';
 import { Logo } from '@/components/susu/shared';
-import { shortenAddress, useWallet } from '@/components/providers/wallet-provider';
 
 /**
  * Page frame: a sticky header with the top nav (wide screens), page content,
- * footer, and the bottom tab bar (small screens).
+ * footer, and the bottom tab bar (small screens). Needs <WalletProvider> and
+ * <SessionProvider> above it.
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  const wallet = useWallet();
-  const label = wallet.isConnecting
-    ? 'Connecting...'
-    : wallet.address
-      ? shortenAddress(wallet.address)
-      : 'Connect wallet';
   return (
     <div className="app-frame">
       {/* Full-width and sticky, so it stays at the top while the page scrolls.
@@ -30,21 +25,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           <TopNav />
           <div className="top-actions">
             <ThemeToggle />
-            <button
-              className="wallet-button"
-              disabled={wallet.isConnecting}
-              onClick={() => (wallet.address ? wallet.disconnect() : wallet.connect())}
-              title={wallet.error ?? undefined}
-              // The text is hidden on phones, so name the button explicitly.
-              aria-label={label}
-            >
-              <Wallet size={16} aria-hidden />
-              <span>{label}</span>
-            </button>
+            <SessionButton />
           </div>
         </div>
       </header>
-      <main>{children}</main>
+      <main>
+        {/* Reads the URL's query string, so it needs its own Suspense boundary
+            to keep pages statically rendered. */}
+        <Suspense fallback={null}>
+          <SignInPrompt />
+        </Suspense>
+        {children}
+      </main>
       <SiteFooter />
       <BottomNav />
     </div>

@@ -92,7 +92,11 @@ export class AuthController {
   ) {
     const { session, user } = await this.auth.signIn(body.transaction);
     response.cookie(SESSION_COOKIE, session.token, sessionCookieOptions(this.settings));
-    return { walletAddress: user.walletAddress, profile: user, expiresAt: session.expiresAt };
+    return {
+      walletAddress: user.walletAddress,
+      profile: this.auth.present(user),
+      expiresAt: session.expiresAt,
+    };
   }
 
   @Post('logout')

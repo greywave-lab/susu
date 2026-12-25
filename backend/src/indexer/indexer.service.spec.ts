@@ -1,6 +1,8 @@
 import { accountAddress, contractAddress } from '../../test/support/builders.js';
 import { FakeChainSource, testIndexerSettings } from '../../test/support/fake-chain-source.js';
 import { inMemoryRepositories } from '../../test/support/in-memory.repositories.js';
+import type { LiveEvent } from '../live/live-event-bus.js';
+import { InProcessLiveEventBus } from '../live/live-event-bus.js';
 import { EventProjector } from './event-projector.js';
 import { FACTORY_STREAM, GROUPS_STREAM, IndexerService } from './indexer.service.js';
 
@@ -12,9 +14,12 @@ describe('IndexerService', () => {
   let chain: FakeChainSource;
   let repos: ReturnType<typeof inMemoryRepositories>;
   let indexer: IndexerService;
+  let projector: EventProjector;
+  let live: InProcessLiveEventBus;
+  let published: LiveEvent[];
 
   function build(overrides: Parameters<typeof testIndexerSettings>[0] = {}) {
-    const projector = new EventProjector(
+    projector = new EventProjector(
       repos.circles,
       repos.members,
       repos.cycles,
@@ -29,12 +34,16 @@ describe('IndexerService', () => {
       repos.transactor,
       projector,
       testIndexerSettings({ factoryContractId: factory, ...overrides }),
+      live,
     );
   }
 
   beforeEach(() => {
     chain = new FakeChainSource();
     repos = inMemoryRepositories();
+    live = new InProcessLiveEventBus();
+    published = [];
+    live.subscribe((event) => published.push(event));
     build();
   });
 
@@ -166,6 +175,31 @@ describe('IndexerService', () => {
       expect(repos.events.rows).toHaveLength(before.events);
       expect(await repos.members.listByCircle(group)).toEqual(before.members);
       expect(await repos.circles.findByAddress(group)).toEqual(before.circle);
+    });
+
+    it('publishes each newly stored event once, on the live bus', async () => {
+      const { group, initiator } = createCircle();
+      fillAndStart(group, initiator);
+      await indexer.tick();
+
+      expect(published).toHaveLength(repos.events.rows.length);
+      expect(published.every((e) => e.type === 'chain_event')).toBe(true);
+      expect(published.map((e) => e.type === 'chain_event' && e.event)).toEqual(repos.events.rows);
+
+      await repos.cursors.save({ stream: FACTORY_STREAM, cursor: null, lastLedger: 0 });
+      await repos.cursors.save({ stream: GROUPS_STREAM, cursor: null, lastLedger: 0 });
+      const count = published.length;
+      await indexer.tick();
+      expect(published).toHaveLength(count);
+    });
+
+    it('does not publish an event whose effects failed to apply', async () => {
+      createCircle();
+      vi.spyOn(projector, 'apply').mockRejectedValue(new Error('database down'));
+
+      await expect(indexer.tick()).rejects.toThrow('database down');
+
+      expect(published).toEqual([]);
     });
 
     it('saves the ledger the factory reached as the groups watermark', async () => {

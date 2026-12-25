@@ -12,8 +12,11 @@ no funds and makes no decisions. See the [root README](../README.md) and the
   route guards, rate limiting, a health check, a Docker image with a
   Render Blueprint that applies migrations on each release, and the chain
   indexer (see [Indexer](#indexer)), including first-due dates and
-  invite-only circles.
-- **Not yet:** uploads and live updates (`feat/backend-groups-api`).
+  invite-only circles. Members, cycles, wallet activity, reputation and
+  group contract IDs; profiles with avatars through Supabase Storage signed
+  uploads; live updates over server-sent events.
+- **Not yet:** a shared event bus for running more than one instance (see
+  [Live updates](#live-updates)).
 
 ## Architecture
 
@@ -86,13 +89,33 @@ Signed-in routes are marked with the `susu_session` cookie. Set
 |---|---|
 | `GET /v1/groups?limit=&offset=` | Open circles, newest first (`limit` 1–100, default 20; `offset` ≥ 0). Invite-only circles are left out |
 | `GET /v1/groups/:address` | One circle (open or invite-only) with its members (rotation order) and cycles |
+| `GET /v1/groups/:address/members` | The circle's members, in rotation order |
+| `GET /v1/groups/:address/cycles` | The circle's cycles so far, oldest first |
 | `GET /v1/groups/:address/activity?limit=` | The circle's contract events, newest first (`limit` 1–100, default 50) |
 | `GET /v1/groups/:address/invites` | Wallets currently invited to an invite-only circle: `[{ walletAddress, invitedAt }]` |
-| `GET /v1/members/:address` | A wallet's profile, the circles it belongs to (with its standing in each), and the circles it created |
+| `GET /v1/members/:address` | A wallet's profile, the circles it belongs to (with its standing in each), the circles it created, `groupContractIds` and `reputation` (below) |
+| `GET /v1/members/:address/activity?limit=&before=` | Contract events of every circle the wallet belongs to or created, newest first (`limit` 1–100, default 50). `before=<ledger>` pages back: only events from earlier ledgers |
+| `GET /v1/events/stream?circle=` | Live updates as server-sent events (see [Live updates](#live-updates)) |
 
 Circles include `firstDue` (ISO time cycle 1's contributions are due, or
 `null`) and `inviteOnly`. Invite-only means only invited wallets can join;
 membership and amounts are still public on-chain.
+
+A wallet's **`groupContractIds`** are the addresses of every circle it
+belongs to or created, once each, newest first. Its **`reputation`** comes
+from the mirrored contract state:
+
+| Field | Counts |
+|---|---|
+| `circlesJoined` | Circles the wallet is a member of |
+| `circlesCompleted` | Of those, circles that ran to completion |
+| `cyclesCompleted` | Settled cycles the wallet paid into |
+| `contributionsMade` | Contributions paid, in all circles |
+| `missedPayments` | Cycles it failed to pay for (each covered from its stake) |
+| `payoutsReceived` | Circles that paid it its pot |
+
+Profiles (`profile` here, and in sign-in and `/me` responses) carry
+`avatarUrl`: the avatar's public URL, or `null`.
 
 ### Wallet sign-in
 
@@ -102,7 +125,57 @@ membership and amounts are still public on-chain.
 | `POST /v1/auth/verify` | `{ "transaction": "<signed base64 XDR>" }` | Sets the session cookie. Returns `{ walletAddress, profile, expiresAt }` |
 | `POST /v1/auth/logout` | | Clears the session cookie (204) |
 | `GET /v1/auth/me` | | The signed-in wallet and its profile. 401 without a session |
-| `GET /v1/me` | | The signed-in wallet's circles, created circles and profile (same shape as `GET /v1/members/:address`) |
+| `GET /v1/me` | | The signed-in wallet's circles, created circles, profile, group contract IDs and reputation (same shape as `GET /v1/members/:address`) |
+
+### Profile (signed in)
+
+| Route | Body | Returns |
+|---|---|---|
+| `PATCH /v1/me/profile` | `{ "displayName": "Ada" }` (1–40 characters, trimmed, no control characters; `null` clears it) | The profile |
+| `POST /v1/me/avatar/upload-url` | `{ "contentType": "image/png" \| "image/jpeg" \| "image/webp", "size": <bytes, at most 2 MiB> }` | `{ uploadUrl, path, token, expiresAt }` |
+| `POST /v1/me/avatar` | `{ "path": "<path from upload-url>" }` | The profile, with the new `avatarUrl`. Deletes the avatar it replaces |
+| `DELETE /v1/me/avatar` | | The profile, without an avatar. Deletes the file |
+
+An avatar change takes three steps, so the image never passes through the
+backend:
+
+1. `POST /v1/me/avatar/upload-url` → a Supabase Storage **signed upload URL**
+   (valid 2 hours) for a new file at `avatars/<wallet>/<uuid>.<ext>`.
+2. The browser `PUT`s the image to `uploadUrl` with its `Content-Type`.
+3. `POST /v1/me/avatar` with `path`. Only paths in the wallet's own folder
+   are accepted.
+
+Without `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` the avatar routes
+answer 503 (`Avatar uploads are not configured`) and `avatarUrl` is `null`.
+To set it up, in the Supabase dashboard create a **public** bucket named
+`avatars` (or set `SUPABASE_STORAGE_BUCKET`), with a 2 MB file size limit and
+allowed types `image/png, image/jpeg, image/webp`, then set the two variables
+from Project Settings → API (the **service_role** key; it stays on the
+server).
+
+### Live updates
+
+`GET /v1/events/stream` is a `text/event-stream` that stays open. Use
+`EventSource`, which reconnects by itself:
+
+```js
+const events = new EventSource('/api/v1/events/stream?circle=C...');
+events.addEventListener('chain_event', (e) => refetch(JSON.parse(e.data)));
+events.addEventListener('circle_updated', () => refetch());
+```
+
+| Message | When | `data` |
+|---|---|---|
+| `chain_event` (with `id: <ledger>-<txHash>-<eventIndex>`) | The indexer stored a new contract event | The ChainEvent, as in the activity routes |
+| `circle_updated` | The check job repaired a circle | `{ "address": "C..." }` |
+| `: ping` (comment) | Every 25 s while idle | |
+
+`circle` (repeatable, at most 20) limits the stream to those circles; without
+it, every event is sent. Events are published only after the indexer's
+transaction commits, so treat any message as a cue to refetch from the REST
+routes. The bus is in-process (`InProcessLiveEventBus`): fine for the single
+Render instance. Running several instances needs a shared bus (Postgres
+`LISTEN/NOTIFY` or Redis) behind the same `LiveEventBus` interface.
 
 ### Health
 
@@ -173,12 +246,16 @@ limit comes from the environment (defaults below):
 |---|---|---|
 | Every API route | 20 a second | `RATE_LIMIT_BURST_PER_SECOND` |
 | Every API route | 120 a minute | `RATE_LIMIT_PER_MINUTE` |
-| `GET /v1/groups`, `/activity`, `/invites` (list reads) | 60 a minute | `RATE_LIMIT_READS_PER_MINUTE` |
+| `GET /v1/groups`, `/members`, `/cycles`, `/activity`, `/invites`, `/v1/members/:address/activity` (list reads) | 60 a minute | `RATE_LIMIT_READS_PER_MINUTE` |
 | `POST /v1/auth/challenge` (writes a row) | 10 a minute | `RATE_LIMIT_CHALLENGE_PER_MINUTE` |
 | `POST /v1/auth/verify` (checks signatures) | 5 a minute | `RATE_LIMIT_VERIFY_PER_MINUTE` |
+| `GET /v1/events/stream` (new connections) | 10 a minute | `RATE_LIMIT_STREAM_PER_MINUTE` |
+| `PATCH /v1/me/profile`, `POST`/`DELETE /v1/me/avatar` | 30 a minute | `RATE_LIMIT_WRITES_PER_MINUTE` |
+| `POST /v1/me/avatar/upload-url` | 5 a minute | `RATE_LIMIT_UPLOADS_PER_MINUTE` |
 
 Route limits apply on top of the two global ones; mark a route with
-`@RateLimit('reads' | 'challenge' | 'verify')`. `/health` and the docs are
+`@RateLimit('reads' | 'challenge' | 'verify' | 'stream' | 'writes' | 'uploads')`.
+A live stream counts once, when it connects. `/health` and the docs are
 never limited (`@NoRateLimit()`). Over a limit gets a 429 with a
 `Retry-After` header (seconds) and the standard error body.
 
@@ -441,6 +518,12 @@ Validated at startup by `src/config/env.schema.ts`. See `.env.example`.
 | `RATE_LIMIT_READS_PER_MINUTE` | No | `60` | List and activity reads a minute per client |
 | `RATE_LIMIT_CHALLENGE_PER_MINUTE` | No | `10` | Sign-in challenges a minute per client |
 | `RATE_LIMIT_VERIFY_PER_MINUTE` | No | `5` | Sign-in verifications a minute per client |
+| `RATE_LIMIT_STREAM_PER_MINUTE` | No | `10` | New live-update (SSE) connections a minute per client |
+| `RATE_LIMIT_WRITES_PER_MINUTE` | No | `30` | Profile and avatar changes a minute per client |
+| `RATE_LIMIT_UPLOADS_PER_MINUTE` | No | `5` | Signed avatar upload URLs a minute per client |
+| `SUPABASE_URL` | For avatars | | Supabase project URL, e.g. `https://abcd.supabase.co`. Without it (or the key) avatar uploads are off |
+| `SUPABASE_SERVICE_ROLE_KEY` | For avatars | | Service-role key, for signing uploads. Secret: server only |
+| `SUPABASE_STORAGE_BUCKET` | No | `avatars` | Public bucket that holds avatars |
 | `INDEXER_ENABLED` | No | `false` | Run the chain indexer |
 | `STELLAR_RPC_URL` | No | testnet RPC | Soroban RPC the indexer reads |
 | `FACTORY_CONTRACT_ID` | For the indexer | | The susu-factory contract (C...) to follow. Testnet: `CB6LZHKCPFA3CJYGVKQHTDK75HQBXFQGUJ37RCZBWYJ7ITBSNMMDX3BH` |

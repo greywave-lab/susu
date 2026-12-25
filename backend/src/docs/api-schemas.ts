@@ -24,6 +24,10 @@ export const userSchema = z
     walletAddress: accountAddress,
     displayName: z.string().nullable(),
     avatarPath: z.string().nullable().meta({ description: 'Avatar path in Supabase Storage' }),
+    avatarUrl: z
+      .url()
+      .nullable()
+      .meta({ description: 'Public URL of the avatar, or null when there is none' }),
     createdAt: timestamp,
     updatedAt: timestamp,
   })
@@ -108,6 +112,23 @@ export const chainEventSchema = z
   })
   .meta({ id: 'ChainEvent' });
 
+export const reputationSchema = z
+  .object({
+    circlesJoined: z.number().int().meta({ description: 'Circles the wallet is a member of' }),
+    circlesCompleted: z
+      .number()
+      .int()
+      .meta({ description: 'Of those, circles that ran to completion' }),
+    cyclesCompleted: z.number().int().meta({ description: 'Settled cycles the wallet paid into' }),
+    contributionsMade: z.number().int().meta({ description: 'Contributions paid, in all circles' }),
+    missedPayments: z
+      .number()
+      .int()
+      .meta({ description: 'Cycles the wallet failed to pay for (covered from its stake)' }),
+    payoutsReceived: z.number().int().meta({ description: 'Circles that paid the wallet its pot' }),
+  })
+  .meta({ id: 'Reputation' });
+
 export const walletOverviewSchema = z
   .object({
     walletAddress: accountAddress,
@@ -116,8 +137,27 @@ export const walletOverviewSchema = z
       .array(circleSchema.extend({ membership: memberSchema }))
       .meta({ description: 'Circles the wallet belongs to, with its standing in each' }),
     createdCircles: z.array(circleSchema),
+    groupContractIds: z.array(contractAddress).meta({
+      description: 'Every group contract the wallet belongs to or created, newest first',
+    }),
+    reputation: reputationSchema,
   })
   .meta({ id: 'WalletOverview' });
+
+export const avatarUploadSchema = z
+  .object({
+    uploadUrl: z.url().meta({
+      description: 'PUT the image here with its Content-Type header. No credentials needed',
+    }),
+    path: z.string().meta({
+      description: 'Where the image will be stored. Send it to POST /v1/me/avatar once uploaded',
+      example:
+        'avatars/GDMVDJJ5DS6LR4AV3ZLFWDIGGFRIJIRWY6JJXPYEO2F2SW4CD5XIIQED/0f8fad5b-d9cb-469f-a165-70867728950e.png',
+    }),
+    token: z.string().meta({ description: 'The upload token in uploadUrl (for supabase-js)' }),
+    expiresAt: timestamp,
+  })
+  .meta({ id: 'AvatarUpload' });
 
 export const challengeSchema = z
   .object({

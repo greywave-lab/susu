@@ -45,6 +45,18 @@ export class GroupsService {
     return { ...circle, members, cycles };
   }
 
+  /** The circle's members, in rotation order. */
+  async getMembers(address: string): Promise<Member[]> {
+    await this.requireCircle(address);
+    return this.members.listByCircle(address);
+  }
+
+  /** The circle's cycles so far, oldest first. */
+  async getCycles(address: string): Promise<Cycle[]> {
+    await this.requireCircle(address);
+    return this.cycles.listByCircle(address);
+  }
+
   async getActivity(address: string, limit: number): Promise<ChainEvent[]> {
     await this.requireCircle(address);
     return this.events.listByCircle(address, limit);

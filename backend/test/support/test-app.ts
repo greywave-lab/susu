@@ -4,12 +4,16 @@ import type { App } from 'supertest/types.js';
 import { ApiModule } from '../../src/api.module.js';
 import { configureApp } from '../../src/app.setup.js';
 import { AppConfigModule } from '../../src/config/config.module.js';
+import { StorageGateway } from '../../src/storage/storage-gateway.js';
 import { testEnv } from './auth.js';
+import { FakeStorageGateway } from './fake-storage.gateway.js';
 import { inMemoryRepositories } from './in-memory.repositories.js';
 
 export interface TestApp {
   app: INestApplication<App>;
   repos: ReturnType<typeof inMemoryRepositories>;
+  /** Avatar storage: a fake, so no Supabase is needed. */
+  storage: FakeStorageGateway;
   close: () => Promise<void>;
 }
 
@@ -28,6 +32,7 @@ export async function createTestApp(
   for (const [key, value] of Object.entries(testEnv(env))) vi.stubEnv(key, value);
 
   const repos = inMemoryRepositories();
+  const storage = new FakeStorageGateway();
 
   @Global()
   @Module({ providers: repos.providers, exports: repos.providers.map((p) => p.provide) })
@@ -43,7 +48,10 @@ export async function createTestApp(
       ApiModule,
       ExtrasModule,
     ],
-  }).compile();
+  })
+    .overrideProvider(StorageGateway)
+    .useValue(storage)
+    .compile();
 
   const app = configureApp(moduleRef.createNestApplication<INestApplication<App>>());
   beforeInit?.(app);
@@ -52,6 +60,7 @@ export async function createTestApp(
   return {
     app,
     repos,
+    storage,
     close: async () => {
       await app.close();
       vi.unstubAllEnvs();

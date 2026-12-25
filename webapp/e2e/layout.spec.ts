@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/mock-api';
+import { withSessionCookie } from './session';
 
 /**
  * Layout checks run on every project (desktop 1280px, tablet 820px, mobile
@@ -37,8 +38,10 @@ async function scrollToBottom(page: Page) {
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 }
 
-test.beforeEach(async ({ page, baseURL }) => {
+test.beforeEach(async ({ page, context, baseURL }) => {
   await blockExternalRequests(page, baseURL);
+  // /profile and /groups/new need sign-in (proxy.ts); see sign-in.spec.ts.
+  await withSessionCookie(context, baseURL);
 });
 
 for (const route of ROUTES) {
