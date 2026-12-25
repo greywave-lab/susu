@@ -9,6 +9,8 @@ import type {
   WalletOverview,
 } from '@/lib/domain/types';
 import { TOKENS } from '@/lib/stellar/tokens';
+import type { ActivityService } from '@/services/activity/activity-service';
+import type { MembersService } from '@/services/members/members-service';
 
 /**
  * Sample data for the mock services (the default data source until the
@@ -302,6 +304,38 @@ export function overviewFor(groups: GroupDetail[], walletAddress: string): Walle
       contributionsMade: mine.reduce((sum, g) => sum + g.cycles.filter((c) => c.settled).length, 0),
       missedPayments: circles.reduce((sum, c) => sum + c.membership.missedCount, 0),
       payoutsReceived: circles.filter((c) => c.membership.paidOut).length,
+    },
+  };
+}
+
+/**
+ * The wallet services over the sample data, for the `mock` data source only:
+ * the sample circles then come with the sample wallet's own circles and
+ * events, so the demo screens agree with each other. With `api`, wallets and
+ * activity come from the backend.
+ */
+export function sampleWalletServices(data: SampleData = buildSampleData()): {
+  members: MembersService;
+  activity: ActivityService;
+} {
+  const newest = (events: ChainEvent[]) =>
+    [...events].sort((a, b) => b.ledger - a.ledger || b.eventIndex - a.eventIndex);
+  return {
+    members: { getWallet: async (address) => overviewFor(data.groups, address) },
+    activity: {
+      listCircleActivity: async (circle, limit = 50) =>
+        newest(data.events.filter((e) => e.circleAddress === circle)).slice(0, limit),
+      listWalletActivity: async (address, { limit = 50, before } = {}) => {
+        const circles = new Set(overviewFor(data.groups, address).groupContractIds);
+        return newest(
+          data.events.filter(
+            (e) =>
+              e.circleAddress &&
+              circles.has(e.circleAddress) &&
+              (before === undefined || e.ledger < before),
+          ),
+        ).slice(0, limit);
+      },
     },
   };
 }
