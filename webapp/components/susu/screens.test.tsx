@@ -22,7 +22,8 @@ const mockServices = () => createServices({ dataSource: 'mock' });
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/groups',
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 describe('GroupsScreen', () => {
