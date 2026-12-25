@@ -7,21 +7,30 @@ import { MockSusuContractService } from '@/services/contracts/mock-susu-contract
 import { ApiMembersService } from '@/services/members/api-members-service';
 import { ApiProfileService } from '@/services/profile/api-profile-service';
 import { fakeHttp } from '@/test/fixtures/profile';
+import { SAMPLE_WALLETS } from '@/lib/sample-data';
 
 describe('createServices', () => {
-  it('uses sample circles for the mock data source', () => {
-    const services = createServices({ dataSource: 'mock', http: fakeHttp() });
+  it('uses sample data for the mock data source, with profile writes still on the backend', async () => {
+    const http = fakeHttp();
+    const services = createServices({ dataSource: 'mock', http });
     expect(services.circles).toBeInstanceOf(MockCirclesService);
+    expect(services.members).not.toBeInstanceOf(ApiMembersService);
+    expect(services.profile).toBeInstanceOf(ApiProfileService);
     expect(services.dataSource).toBe('mock');
+
+    const overview = await services.members.getWallet(SAMPLE_WALLETS.you);
+    const events = await services.activity.listWalletActivity(SAMPLE_WALLETS.you);
+    expect(overview.groupContractIds.length).toBeGreaterThan(0);
+    expect(events.length).toBeGreaterThan(0);
+    expect(http.get).not.toHaveBeenCalled();
   });
 
-  it('always reads wallets, activity and profiles from the backend', () => {
-    for (const dataSource of ['mock', 'api'] as const) {
-      const services = createServices({ dataSource, http: fakeHttp() });
-      expect(services.members).toBeInstanceOf(ApiMembersService);
-      expect(services.activity).toBeInstanceOf(ApiActivityService);
-      expect(services.profile).toBeInstanceOf(ApiProfileService);
-    }
+  it('pages the sample wallet activity by ledger', async () => {
+    const { activity } = createServices({ dataSource: 'mock', http: fakeHttp() });
+    const [first, second] = await activity.listWalletActivity(SAMPLE_WALLETS.you, { limit: 2 });
+    const older = await activity.listWalletActivity(SAMPLE_WALLETS.you, { before: second.ledger });
+    expect(first.ledger).toBeGreaterThanOrEqual(second.ledger);
+    expect(older.every((e) => e.ledger < second.ledger)).toBe(true);
   });
 
   it('uses the backend for the api data source', () => {
@@ -30,6 +39,7 @@ describe('createServices', () => {
     expect(services.circles).toBeInstanceOf(ApiCirclesService);
     expect(services.members).toBeInstanceOf(ApiMembersService);
     expect(services.activity).toBeInstanceOf(ApiActivityService);
+    expect(services.profile).toBeInstanceOf(ApiProfileService);
     expect(services.dataSource).toBe('api');
   });
 
