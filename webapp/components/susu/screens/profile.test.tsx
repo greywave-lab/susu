@@ -21,7 +21,8 @@ import { renderWithServices } from '@/test/render';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/profile',
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 // A connected wallet, without the real wallet kit.
