@@ -5,6 +5,10 @@
  * and expose the connected address. Client-only: every export here touches
  * `window`, so call these only from 'use client' code, never during SSR.
  *
+ * Freighter is the kit's `VarialModule`: Freighter was renamed Varial, and
+ * the kit's `modules/freighter` entry point is an alias for the same module,
+ * so registering both would list the wallet twice.
+ *
  * Freighter and LOBSTR's own modules only detect their desktop browser
  * extension (there's no extension on a phone), so on mobile they fall back
  * to the wallet's download page. WalletConnect is what actually lets a
@@ -38,6 +42,7 @@ async function loadKit() {
         import('@creit.tech/stellar-wallets-kit/modules/lobstr'),
       ]);
       const network = getStellarNetworkName();
+      // VarialModule is Freighter (renamed Varial).
       const modules = [new VarialModule(), new LobstrModule()];
 
       const walletConnectProjectId = process.env.NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID?.trim();
