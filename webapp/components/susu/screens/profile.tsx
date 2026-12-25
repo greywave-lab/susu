@@ -1,28 +1,38 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ChevronRight, Users, Wallet } from 'lucide-react';
+import { ArrowRight, ChevronRight, ExternalLink, Users, Wallet } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { useWallet } from '@/components/providers/wallet-provider';
+import { ProfileEditor } from '@/components/susu/profile-editor';
+import styles from '@/components/susu/profile.module.css';
 import { stakeSummary } from '@/components/susu/screens/groups';
 import { CopyAddress, PageNotice, SectionHeading, avatarFor } from '@/components/susu/shared';
 import { EmptyState, ErrorState, LoadingState } from '@/components/susu/states';
 import { useWalletOverview } from '@/hooks/use-circles';
 import { useViewerAddress } from '@/hooks/use-viewer';
 import { circleColor, circleTitle, statusLabel } from '@/lib/circles/view';
-import type { WalletOverview } from '@/lib/domain/types';
+import type { UserProfile, WalletOverview } from '@/lib/domain/types';
 import { shortAddress } from '@/lib/stellar/address';
+import { contractUrl } from '@/lib/stellar/explorer';
 
-/** Track record from on-chain state only: no scores or tiers the contracts don't keep. */
+/**
+ * The wallet's track record. The counts come from the backend's mirror of
+ * the contracts (`reputation`), so they're on-chain facts, not scores or
+ * tiers. Only the locked stake is summed here, per token.
+ */
 export function walletStats(overview: WalletOverview) {
-  const circles = overview.circles;
+  const { reputation } = overview;
   return {
-    joined: circles.length,
+    cyclesCompleted: reputation.cyclesCompleted,
+    missedPayments: reputation.missedPayments,
+    contributionsMade: reputation.contributionsMade,
+    payoutsReceived: reputation.payoutsReceived,
+    joined: reputation.circlesJoined,
+    completed: reputation.circlesCompleted,
     created: overview.createdCircles.length,
-    completed: circles.filter((c) => c.status === 'completed').length,
-    payoutsReceived: circles.filter((c) => c.membership.paidOut).length,
-    missedPayments: circles.reduce((sum, c) => sum + c.membership.missedCount, 0),
-    stakeLocked: stakeSummary(circles),
+    stakeLocked: stakeSummary(overview.circles),
   };
 }
 
@@ -30,6 +40,10 @@ export function ProfileScreen() {
   const wallet = useWallet();
   const viewer = useViewerAddress();
   const overview = useWalletOverview(viewer.address);
+  // Edits show at once, without waiting to reload the overview.
+  const [edited, setEdited] = useState<UserProfile | null>(null);
+  const profile =
+    edited && edited.walletAddress === viewer.address ? edited : (overview.data?.profile ?? null);
 
   return (
     <AppShell>
@@ -54,14 +68,18 @@ export function ProfileScreen() {
             )}
             <section className="profile-wallet">
               <div className="profile-avatar">
-                {avatarFor(viewer.address).initials}
+                {profile?.avatarUrl ? (
+                  <img className={styles.avatarImage} src={profile.avatarUrl} alt="Your avatar" />
+                ) : (
+                  avatarFor(viewer.address).initials
+                )}
                 <span>•</span>
               </div>
               <div className="wallet-copy">
                 <span className="eyebrow">
                   {viewer.isDemo ? 'SAMPLE WALLET' : 'CONNECTED WALLET'}
                 </span>
-                <h2>{overview.data?.profile?.displayName ?? shortAddress(viewer.address)}</h2>
+                <h2>{profile?.displayName ?? shortAddress(viewer.address)}</h2>
                 <CopyAddress address={viewer.address} label="Copy wallet address" />
               </div>
               <span className="wallet-live">
@@ -71,6 +89,7 @@ export function ProfileScreen() {
             </section>
             {overview.status === 'loading' && <LoadingState label="Loading your record…" />}
             {overview.status === 'error' && <ErrorState message="We couldn't load your record." />}
+            {!viewer.isDemo && <ProfileEditor walletAddress={viewer.address} onSaved={setEdited} />}
             {overview.data && <Record overview={overview.data} viewer={viewer.address} />}
           </>
         )}
@@ -84,30 +103,23 @@ function Record({ overview, viewer }: { overview: WalletOverview; viewer: string
   return (
     <>
       <section className="record-grid" aria-label="Your on-chain record">
-        <div>
-          <span className="eyebrow">CIRCLES JOINED</span>
-          <strong>{stats.joined}</strong>
-        </div>
-        <div>
-          <span className="eyebrow">CIRCLES CREATED</span>
-          <strong>{stats.created}</strong>
-        </div>
-        <div>
-          <span className="eyebrow">PAYOUTS RECEIVED</span>
-          <strong>{stats.payoutsReceived}</strong>
-        </div>
-        <div>
-          <span className="eyebrow">MISSED PAYMENTS</span>
-          <strong>{stats.missedPayments}</strong>
-        </div>
-        <div>
-          <span className="eyebrow">STAKE LOCKED</span>
-          <strong>{stats.stakeLocked}</strong>
-        </div>
-        <div>
-          <span className="eyebrow">CIRCLES COMPLETED</span>
-          <strong>{stats.completed}</strong>
-        </div>
+        {(
+          [
+            ['CYCLES COMPLETED', stats.cyclesCompleted],
+            ['MISSED PAYMENTS', stats.missedPayments],
+            ['CONTRIBUTIONS MADE', stats.contributionsMade],
+            ['PAYOUTS RECEIVED', stats.payoutsReceived],
+            ['CIRCLES JOINED', stats.joined],
+            ['CIRCLES COMPLETED', stats.completed],
+            ['CIRCLES CREATED', stats.created],
+            ['STAKE LOCKED', stats.stakeLocked],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label}>
+            <span className="eyebrow">{label}</span>
+            <strong>{value}</strong>
+          </div>
+        ))}
       </section>
       <div className="profile-section-head">
         <div>
@@ -143,6 +155,45 @@ function Record({ overview, viewer }: { overview: WalletOverview; viewer: string
           </Link>
         ))}
       </div>
+      <GroupContracts ids={overview.groupContractIds} />
+    </>
+  );
+}
+
+/** Every group contract the wallet is in or created, each linked to its page and the explorer. */
+function GroupContracts({ ids }: { ids: string[] }) {
+  return (
+    <>
+      <div className="profile-section-head">
+        <div>
+          <span className="eyebrow">ON-CHAIN</span>
+          <h2>
+            Your group contracts <span>{ids.length}</span>
+          </h2>
+        </div>
+      </div>
+      {ids.length === 0 ? (
+        <EmptyState message="No group contracts yet." />
+      ) : (
+        <ul className={styles.contracts} aria-label="Your group contracts">
+          {ids.map((id) => (
+            <li className={styles.contract} key={id}>
+              <code title={id}>{id}</code>
+              <Link href={`/groups/${id}`} aria-label={`Open circle ${shortAddress(id)}`}>
+                Circle <ChevronRight size={13} />
+              </Link>
+              <a
+                href={contractUrl(id)}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`View contract ${shortAddress(id)} on stellar.expert`}
+              >
+                Explorer <ExternalLink size={12} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
