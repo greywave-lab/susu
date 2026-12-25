@@ -35,5 +35,8 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
+    // The sample wallet stands in for "you" (e2e/support/mock-api.ts serves the API).
+    // In CI the build step sets the same value, since NEXT_PUBLIC_ vars are inlined at build.
+    env: { NEXT_PUBLIC_DATA_SOURCE: 'mock' },
   },
 });
