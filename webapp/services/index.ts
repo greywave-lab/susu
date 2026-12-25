@@ -1,6 +1,6 @@
 import { getApiBaseUrl, getDataSource, type DataSource } from '@/lib/api/config';
 import { createHttpClient, type HttpWriteClient } from '@/lib/api/http-client';
-import { buildSampleData } from '@/lib/sample-data';
+import { buildSampleData, sampleWalletServices } from '@/lib/sample-data';
 import type { ActivityService } from '@/services/activity/activity-service';
 import { ApiActivityService } from '@/services/activity/api-activity-service';
 import { ApiCirclesService } from '@/services/circles/api-circles-service';
@@ -35,25 +35,26 @@ export function createServices({
   http,
 }: CreateServicesOptions = {}): Services {
   const client = http ?? createHttpClient({ baseUrl: getApiBaseUrl() });
-  // Wallets, profiles and activity always come from the backend.
-  const wallets = {
-    members: new ApiMembersService(client),
-    activity: new ApiActivityService(client),
-    profile: new ApiProfileService(client),
-  };
+  // Profile writes need a real session, so they always go to the backend.
+  const profile = new ApiProfileService(client);
   if (dataSource === 'api') {
     return {
-      ...wallets,
       dataSource,
+      profile,
       circles: new ApiCirclesService(client),
+      members: new ApiMembersService(client),
+      activity: new ApiActivityService(client),
       // Contract writes stay mocked until feat/frontend-group-flows.
       contracts: new MockSusuContractService(),
     };
   }
+  // One sample data set shared by circles, wallets and activity, so they agree.
+  const data = buildSampleData();
   return {
-    ...wallets,
     dataSource,
-    circles: new MockCirclesService(buildSampleData()),
+    profile,
+    circles: new MockCirclesService(data),
+    ...sampleWalletServices(data),
     contracts: new MockSusuContractService(),
   };
 }
