@@ -11,13 +11,16 @@ for the project overview.
   `NEXT_PUBLIC_DATA_SOURCE` to `api` makes them read from the backend once it
   is deployed.
 - Wallet connection (Freighter and LOBSTR, via `@creit.tech/stellar-wallets-kit`)
-  is wired up: the header button opens the wallet picker and shows the
-  connected address. On a desktop browser this talks to the Freighter/LOBSTR
-  extension directly; on mobile, where there's no extension, set
-  `NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID` (free at
-  [cloud.reown.com](https://cloud.reown.com)) so it can deep-link into an
-  already-installed wallet app over WalletConnect instead of sending the user
-  to the wallet's download page.
+  is wired up. Freighter is the kit's `VarialModule` (Freighter was renamed
+  Varial; the kit's `modules/freighter` is an alias for it). On a desktop
+  browser this talks to the Freighter/LOBSTR extension directly; on mobile,
+  where there's no extension, set `NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID`
+  (free at [cloud.reown.com](https://cloud.reown.com)) so it can deep-link
+  into an already-installed wallet app over WalletConnect instead of sending
+  the user to the wallet's download page.
+- Sign-in uses the backend's cookie session (see [Sign-in and session](#sign-in-and-session)):
+  the header button connects a wallet and signs the backend's challenge, and
+  `proxy.ts` sends signed-out visitors away from `/profile` and `/groups/new`.
 - Every figure on screen comes from the circle's data, as the contracts and
   backend hold it: the pot, cycle, deadline, paid count, rotation and each
   member's stake and missed payments. Circles have no names (a circle is
@@ -97,7 +100,7 @@ app/ (routes)
 | `app/`                  | App Router routes. Each page renders one screen. `app/providers.tsx` mounts the client-side providers                                                                             |
 | `components/layout/`    | App shell, top nav, bottom nav, and the nav item config                                                                                                                           |
 | `components/susu/`      | Screens and Susu UI pieces (cards, activity feed, loading and error states)                                                                                                       |
-| `components/providers/` | `ServicesProvider` and `useServices()`                                                                                                                                            |
+| `components/providers/` | `ServicesProvider` and `useServices()`, `WalletProvider` and `useWallet()`, `SessionProvider` and `useSession()`                                                                  |
 | `components/ui/`        | shadcn/ui primitives                                                                                                                                                              |
 | `hooks/`                | Data hooks over the services. Each returns `{ status, data, error }`                                                                                                              |
 | `services/`             | Service interfaces with API and mock implementations. `services/index.ts` picks them from the environment                                                                         |
@@ -125,6 +128,54 @@ Services name paths without the version.
 | `CirclesService`  | `GET /v1/groups/:address/invites`  | An invite-only circle's open invites                    |
 | `MembersService`  | `GET /v1/members/:address`         | A wallet's circles, created circles and profile         |
 | `ActivityService` | `GET /v1/groups/:address/activity` | A circle's contract events; merged across circles here  |
+| `AuthService`     | `POST /v1/auth/challenge`          | A challenge transaction for the wallet to sign          |
+| `AuthService`     | `POST /v1/auth/verify`             | Sets the `susu_session` cookie                          |
+| `AuthService`     | `GET /v1/auth/me`                  | Who the cookie belongs to (401 means signed out)        |
+| `AuthService`     | `POST /v1/auth/logout`             | Clears the cookie                                       |
+
+### Sign-in and session
+
+The session is the backend's httpOnly `susu_session` cookie. The webapp
+never sees the token and keeps nothing in localStorage. Because `/api/*` is
+rewritten to the backend, the cookie is set on the webapp's own origin.
+
+1. The header button (`components/layout/session-button.tsx`) calls
+   `useSession().signIn()`. It opens the wallet picker if no wallet is
+   connected.
+2. `services/auth/sign-in.ts` asks `POST /auth/challenge` for a challenge
+   transaction, has the wallet sign it with the `networkPassphrase` the
+   challenge names (`services/wallet/wallet-signer.ts`), and sends it to
+   `POST /auth/verify`. The challenge is never submitted to the network.
+3. The backend sets the cookie. `SessionProvider` reads `GET /auth/me` on
+   load, so the session survives reloads until the cookie expires.
+4. Signing out calls `POST /auth/logout` and disconnects the wallet.
+
+`useSession()` returns:
+
+| Field                  | Meaning                                                            |
+| ---------------------- | ------------------------------------------------------------------ |
+| `status`               | `'loading'`, `'signed-out'` or `'signed-in'`                       |
+| `walletAddress`        | The signed-in wallet, or `null`                                    |
+| `profile`              | Its backend profile, or `null`                                     |
+| `isSigningIn`, `error` | Progress of the last sign-in, and why it failed (declined, 401...) |
+| `signIn()`             | Connect if needed, sign the challenge, verify                      |
+| `signOut()`            | Clear the cookie and disconnect the wallet                         |
+| `refresh()`            | Re-read `GET /auth/me`                                             |
+
+`proxy.ts` (Next.js 16's renamed `middleware.ts`) runs before `/profile` and
+`/groups/new`. With no `susu_session` cookie it redirects to
+`/?signin=1&next=<page>`; the app shell then shows a sign-in prompt and
+returns to that page once signed in. `next` is only followed when it is a
+path on this site. The proxy only checks that the cookie exists, since the
+backend holds the signing secret. The backend still checks the session on
+every request that needs one.
+
+The tests (`services/auth/*.test.ts`,
+`components/providers/session-provider.test.tsx`,
+`components/layout/session-button.test.tsx`, `sign-in-prompt.test.tsx`,
+`proxy.test.ts`, `lib/auth/route-guard.test.ts`) use a fake `WalletSigner`
+and a fake backend (`test/fixtures/session.ts`), so no wallet or network is
+needed.
 
 ### Error handling
 
@@ -240,11 +291,11 @@ pnpm e2e --project=tablet               # one width
 | ------------------- | ------------------------------------------------------------ |
 | `/`                 | Landing                                                      |
 | `/groups`           | My circles dashboard                                         |
-| `/groups/new`       | Create a circle                                              |
+| `/groups/new`       | Create a circle (needs sign-in)                              |
 | `/groups/[id]`      | Circle detail: rotation, actions, members, invites, activity |
 | `/groups/[id]/join` | Join a circle (the invite link)                              |
 | `/activity`         | Activity across your circles                                 |
-| `/profile`          | Wallet, circles and on-chain record                          |
+| `/profile`          | Wallet, circles and on-chain record (needs sign-in)          |
 
 ## Testing
 
