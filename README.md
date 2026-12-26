@@ -66,11 +66,12 @@ How it was deployed and verified: [`contracts/documentation/`](contracts/documen
 - **Contracts:** the factory and group contracts are implemented and tested,
   including first contribution due dates and invite-only circles, and are
   deployed to testnet and verified end to end there (see above).
-- **Backend:** the indexer and read API compile and pass their tests against
-  mocks, but haven't run against a live chain or database yet. Moving to Prisma
-  migrations on Supabase Postgres, wallet sign-in, and Docker on Render.
-- **Webapp:** the UI scaffold runs on sample data, with no wallet or backend
-  connected yet. A mobile-first bottom navigation is in progress.
+- **Backend:** deployed on Render, with Postgres and avatar storage
+  provisioned on Supabase. Wallet sign-in is live.
+- **Webapp:** wallet connection is live (Stellar Wallets Kit), and the UI
+  reads circles, members, and activity from the deployed backend. Creating a
+  circle, joining, and contributing are signed by the connected wallet and
+  sent straight to the deployed contracts — nothing in that flow is mocked.
 
 ## CI
 
