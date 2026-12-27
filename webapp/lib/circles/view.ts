@@ -81,9 +81,9 @@ export function statusDetail(circle: Circle): string {
 }
 
 /** A countdown and the exact time: "2 days, 4 hrs left · Jan 12, 2027, 10:00 AM UTC". */
-export function countdownLabel(iso: string, now: Date = new Date()): string {
+export function countdownLabel(iso: string, now: Date = new Date(), timeZone?: string): string {
   const left = formatTimeUntil(new Date(iso), now);
-  return `${left === 'Now' ? 'Passed' : `${left} left`} · ${formatDateTime(iso)}`;
+  return `${left === 'Now' ? 'Passed' : `${left} left`} · ${formatDateTime(iso, timeZone)}`;
 }
 
 /** Members in rotation (sign-up) order. */

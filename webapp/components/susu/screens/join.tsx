@@ -24,6 +24,7 @@ import {
 } from '@/lib/circles/view';
 import { waitForTransaction } from '@/lib/contracts/wait-for-indexer';
 import { formatCadence, formatDateTime, formatDuration } from '@/lib/format';
+import { useLocalTimeZone } from '@/lib/hooks/use-local-timezone';
 import { memberPerson, profilesOf } from '@/lib/people';
 import { isContractAddress } from '@/lib/stellar/address';
 
@@ -43,6 +44,7 @@ function JoinGroup({ id }: { id: string }) {
   const { contracts, activity } = useServices();
   const wallet = useWallet();
   const viewer = useViewerAddress();
+  const timeZone = useLocalTimeZone();
   const [version, setVersion] = useState(0);
   // Spots fill up and invites arrive while the page is open.
   const live = useLiveVersion([id]);
@@ -140,7 +142,7 @@ function JoinGroup({ id }: { id: string }) {
           </div>
           {group.firstDue && group.status === 'forming' && (
             <p className="card-note">
-              First contributions due {formatDateTime(group.firstDue)}. If the circle isn&apos;t
+              First contributions due {formatDateTime(group.firstDue, timeZone)}. If the circle isn&apos;t
               full by then, anyone can start it with the members it has.
             </p>
           )}

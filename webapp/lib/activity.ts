@@ -78,6 +78,8 @@ export interface DescribeOptions {
   viewer?: string | null;
   /** Names for wallets, from data already loaded (e.g. the circle's members). */
   profiles?: ProfileLookup;
+  /** The viewer's own IANA timezone; falls back to UTC when not yet known. */
+  timeZone?: string;
 }
 
 /** "You", a display name with the short address ("Ada · GAOJ…SKQB"), or the short address. */
@@ -86,13 +88,13 @@ export function who(address: string, viewer?: string | null, profiles?: ProfileL
 }
 
 export function describeEvent(event: ChainEvent, options: DescribeOptions): ActivityEntry {
-  const { symbol, viewer, profiles } = options;
+  const { symbol, viewer, profiles, timeZone } = options;
   const money = (value: unknown) => formatAmount(amount(value), symbol);
   const person = (value: unknown) => who(text(value), viewer, profiles);
   const base = {
     id: `${event.txHash}:${event.eventIndex}:${event.ledger}`,
     circleAddress: event.circleAddress,
-    timeLabel: formatDateTime(event.ledgerClosedAt),
+    timeLabel: formatDateTime(event.ledgerClosedAt, timeZone),
     txHash: event.txHash,
     ledger: event.ledger,
   };
@@ -135,7 +137,7 @@ export function describeEvent(event: ChainEvent, options: DescribeOptions): Acti
       return entry(
         'cycle',
         `Cycle ${int(topic(event, 0))} started`,
-        `${person(field(event, 'recipient'))} receives the pot${deadline ? ` · due ${formatDateTime(deadline)}` : ''}`,
+        `${person(field(event, 'recipient'))} receives the pot${deadline ? ` · due ${formatDateTime(deadline, timeZone)}` : ''}`,
       );
     }
     case 'contribution_made':

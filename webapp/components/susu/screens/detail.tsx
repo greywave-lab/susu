@@ -37,6 +37,7 @@ import {
 import type { GroupDetail, Invite } from '@/lib/domain/types';
 import { waitForTransaction } from '@/lib/contracts/wait-for-indexer';
 import { formatCadence, formatDate, formatDateTime } from '@/lib/format';
+import { useLocalTimeZone } from '@/lib/hooks/use-local-timezone';
 import { personLabel, personName, profilesOf } from '@/lib/people';
 import { isContractAddress, shortAddress } from '@/lib/stellar/address';
 import { MAX_INVITES_PER_CALL, parseInviteList } from '@/lib/validation/rules';
@@ -73,6 +74,7 @@ export function GroupDetailScreen({ id }: { id: string }) {
 function GroupDetail({ id }: { id: string }) {
   const { contracts, activity: activityService } = useServices();
   const viewer = useViewerAddress();
+  const timeZone = useLocalTimeZone();
   // Reload (in the background) after our own transactions and on live updates.
   const [version, setVersion] = useState(0);
   const live = useLiveVersion([id]);
@@ -145,7 +147,7 @@ function GroupDetail({ id }: { id: string }) {
       case 'start':
         return {
           title: 'Start the circle',
-          note: `Starts with the ${group.memberCount} current members, so it runs ${group.memberCount} cycles. Cycle 1 opens now${group.firstDue && new Date(group.firstDue) > now ? `, due ${formatDateTime(group.firstDue)}` : ''}.`,
+          note: `Starts with the ${group.memberCount} current members, so it runs ${group.memberCount} cycles. Cycle 1 opens now${group.firstDue && new Date(group.firstDue) > now ? `, due ${formatDateTime(group.firstDue, timeZone)}` : ''}.`,
           confirmLabel: 'Start now',
           run: (options) => contracts.startCircle(group.address, options),
         };
@@ -310,7 +312,7 @@ function GroupDetail({ id }: { id: string }) {
                 </span>
                 <strong>
                   <Clock3 size={15} />
-                  {deadlineLabel(group, now)}
+                  {deadlineLabel(group, now, timeZone)}
                 </strong>
               </div>
             </div>
@@ -364,7 +366,7 @@ function GroupDetail({ id }: { id: string }) {
                 {group.status === 'forming' && (
                   <p className="card-note">
                     {group.firstDue
-                      ? `First contributions due ${formatDateTime(group.firstDue)}. Starts when full, when the creator starts it, or by anyone once that date passes.`
+                      ? `First contributions due ${formatDateTime(group.firstDue, timeZone)}. Starts when full, when the creator starts it, or by anyone once that date passes.`
                       : 'Starts when full, or when the creator starts it with at least 2 members.'}
                   </p>
                 )}
@@ -443,7 +445,7 @@ function GroupDetail({ id }: { id: string }) {
           ) : activity.status === 'success' ? (
             <ActivityFeed
               entries={events.map((e) =>
-                describeEvent(e, { symbol, viewer: viewer.address, profiles }),
+                describeEvent(e, { symbol, viewer: viewer.address, profiles, timeZone }),
               )}
             />
           ) : activity.status === 'error' ? (

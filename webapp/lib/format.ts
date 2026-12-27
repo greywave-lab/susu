@@ -83,16 +83,32 @@ export function formatDate(iso: string): string {
   });
 }
 
-/** "Jan 5, 2027, 10:42 AM" (UTC, so every viewer sees the same on-chain time). */
-export function formatDateTime(iso: string): string {
-  return `${new Date(iso).toLocaleString('en-US', {
+/**
+ * "Jan 5, 2027, 10:42 AM" in `timeZone` (with its abbreviation appended), or
+ * in UTC when no timezone is given — the safe default before the viewer's own
+ * timezone is known (see `useLocalTimeZone`), since the server rendering the
+ * first paint has no way to know it.
+ */
+export function formatDateTime(iso: string, timeZone?: string): string {
+  if (!timeZone) {
+    return `${new Date(iso).toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: 'UTC',
+    })} UTC`;
+  }
+  return new Date(iso).toLocaleString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-    timeZone: 'UTC',
-  })} UTC`;
+    timeZone,
+    timeZoneName: 'short',
+  });
 }
 
 /** "01", "12": two-digit counters for headers. */

@@ -506,12 +506,16 @@ export function MembersList({ circle, viewer }: { circle: GroupDetail; viewer: s
 }
 
 /** "Due in 2 days, 4 hrs" for the current cycle, or the first due date while forming. */
-export function deadlineLabel(circle: GroupDetail, now: Date = new Date()): string {
+export function deadlineLabel(
+  circle: GroupDetail,
+  now: Date = new Date(),
+  timeZone?: string,
+): string {
   const cycle = currentCycle(circle);
-  if (cycle) return countdownLabel(cycle.deadline, now);
+  if (cycle) return countdownLabel(cycle.deadline, now, timeZone);
   if (circle.status === 'forming') {
     return circle.firstDue
-      ? `First due: ${countdownLabel(circle.firstDue, now)}`
+      ? `First due: ${countdownLabel(circle.firstDue, now, timeZone)}`
       : 'Starts when full';
   }
   return 'Completed';
