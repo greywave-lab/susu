@@ -142,8 +142,8 @@ function JoinGroup({ id }: { id: string }) {
           </div>
           {group.firstDue && group.status === 'forming' && (
             <p className="card-note">
-              First contributions due {formatDateTime(group.firstDue, timeZone)}. If the circle isn&apos;t
-              full by then, anyone can start it with the members it has.
+              First contributions due {formatDateTime(group.firstDue, timeZone)}. If the circle
+              isn&apos;t full by then, anyone can start it with the members it has.
             </p>
           )}
         </div>
