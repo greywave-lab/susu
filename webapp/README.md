@@ -4,6 +4,8 @@ The Next.js frontend for Susu: create or join a savings circle, contribute each
 cycle, and watch the rotation move forward. See the [root README](../README.md)
 for the project overview.
 
+**Live app:** [susu-cycle.vercel.app](https://susu-cycle.vercel.app/)
+
 ## Status
 
 - Circles come from the backend mirror (`GET /v1/groups...`), which the

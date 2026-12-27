@@ -1,5 +1,7 @@
 # Susu
 
+<img src="webapp/public/icon.svg" alt="Susu logo" width="64" height="64" />
+
 [![Contracts](https://github.com/greywave-lab/susu/actions/workflows/contracts.yml/badge.svg)](https://github.com/greywave-lab/susu/actions/workflows/contracts.yml)
 [![Backend](https://github.com/greywave-lab/susu/actions/workflows/backend.yml/badge.svg)](https://github.com/greywave-lab/susu/actions/workflows/backend.yml)
 [![Webapp](https://github.com/greywave-lab/susu/actions/workflows/webapp.yml/badge.svg)](https://github.com/greywave-lab/susu/actions/workflows/webapp.yml)
@@ -8,6 +10,8 @@ Trustless rotating savings circles on Stellar. A Soroban smart contract replaces
 the trusted organizer, enforcing contributions and payouts on-chain.
 
 Built for **Stellar Hacks: Full Orbit** (DoraHacks).
+
+**Live app:** [susu-cycle.vercel.app](https://susu-cycle.vercel.app/)
 
 ## The idea in 30 seconds
 
